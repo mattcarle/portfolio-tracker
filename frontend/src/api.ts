@@ -28,9 +28,34 @@ export interface SecurityResult {
     cusip: string | null;
   };
   type: string | null;
+  securityType: SecurityType;
   exchange: string | null;
   currency: string | null;
+  /** id of the matching row in the security table, or null if not on the watchlist */
+  watchlistId: number | null;
 }
+
+export type SecurityType = 'STOCK' | 'FUND' | 'ETF' | 'BOND' | 'OTHER';
+
+export interface SecurityIdentifiers {
+  symbol: string | null;
+  isin: string | null;
+  sedol: string | null;
+  cusip: string | null;
+}
+
+/** A row of the security table (the watchlist). */
+export interface Security {
+  id: number;
+  name: string;
+  type: SecurityType;
+  currency: string | null;
+  exchange: string | null;
+  active: boolean;
+  identifiers: SecurityIdentifiers;
+}
+
+export type SecurityInput = Omit<Security, 'id' | 'active'> & { active?: boolean };
 
 export class ApiError extends Error {
   constructor(
@@ -53,7 +78,7 @@ interface RequestOptions {
   form?: Record<string, string>;
 }
 
-async function request<T>(method: 'GET' | 'POST', url: string, options: RequestOptions = {}): Promise<T> {
+async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, options: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   let body: BodyInit | undefined;
 
@@ -114,4 +139,9 @@ export const api = {
   listUsers: () => request<AdminUser[]>('GET', `${API}/users`),
   searchSecurities: (q: string) =>
     request<SecurityResult[]>('GET', `${API}/securities/search?q=${encodeURIComponent(q)}`),
+  listSecurities: () => request<Security[]>('GET', `${API}/securities`),
+  createSecurity: (input: SecurityInput) => request<Security>('POST', `${API}/securities`, { json: input }),
+  updateSecurity: (id: number, input: SecurityInput) =>
+    request<Security>('PUT', `${API}/securities/${id}`, { json: input }),
+  deleteSecurity: (id: number) => request<void>('DELETE', `${API}/securities/${id}`),
 };

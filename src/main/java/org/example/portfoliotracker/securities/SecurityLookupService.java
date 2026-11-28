@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
+import java.util.stream.IntStream;
 
 @Service
 public class SecurityLookupService {
@@ -13,9 +14,11 @@ public class SecurityLookupService {
     static final int MAX_RESULTS = 10;
 
     private final YahooFinanceClient yahoo;
+    private final SecurityService securities;
 
-    public SecurityLookupService(YahooFinanceClient yahoo) {
+    public SecurityLookupService(YahooFinanceClient yahoo, SecurityService securities) {
         this.yahoo = yahoo;
+        this.securities = securities;
     }
 
     /**
@@ -32,7 +35,13 @@ public class SecurityLookupService {
         List<CompletableFuture<SecurityResult>> futures = quotes.stream()
                 .map(q -> CompletableFuture.supplyAsync(() -> toResult(q, idType, upper)))
                 .toList();
-        return futures.stream().map(CompletableFuture::join).toList();
+        List<SecurityResult> results = futures.stream().map(CompletableFuture::join).toList();
+
+        // flag results already in the security table (any identifier matches)
+        List<Long> watchlistIds = securities.findMatchingSecurityIds(
+                results.stream().map(SecurityResult::identifiers).toList());
+        return IntStream.range(0, results.size()).mapToObj(i -> results.get(i).withWatchlistId(watchlistIds.get(i)))
+                .toList();
     }
 
     private SecurityResult toResult(YahooFinanceClient.Quote q, IdentifierType idType, String id) {
@@ -40,6 +49,7 @@ public class SecurityLookupService {
                 idType == IdentifierType.ISIN ? id : null,
                 idType == IdentifierType.SEDOL ? id : null,
                 idType == IdentifierType.CUSIP ? id : null);
-        return new SecurityResult(q.name(), ids, q.type(), q.exchange(), yahoo.currency(q.symbol()).orElse(null));
+        return new SecurityResult(q.name(), ids, q.type(), SecurityType.fromYahoo(q.type()), q.exchange(),
+                yahoo.currency(q.symbol()).orElse(null), null);
     }
 }

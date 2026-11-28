@@ -2,9 +2,12 @@ package org.example.portfoliotracker.securities;
 
 import java.util.regex.Pattern;
 
-/** Recognises ISIN / CUSIP / SEDOL strings, including their check digits. */
+/**
+ * Identifier kinds stored in the identifier table. {@link #detect} recognises ISIN / CUSIP / SEDOL strings,
+ * including their check digits; TICKER and OTHER are never detected, only stored.
+ */
 public enum IdentifierType {
-    ISIN, CUSIP, SEDOL;
+    ISIN, CUSIP, SEDOL, TICKER, OTHER;
 
     private static final Pattern ISIN_RE = Pattern.compile("[A-Z]{2}[A-Z0-9]{9}[0-9]");
     private static final Pattern CUSIP_RE = Pattern.compile("[A-Z0-9*@#]{8}[0-9]");

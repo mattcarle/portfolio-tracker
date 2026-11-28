@@ -1,0 +1,136 @@
+package org.example.portfoliotracker.securities;
+
+import org.example.portfoliotracker.securities.SecurityResult.Identifiers;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+@Service
+@Transactional
+public class SecurityService {
+
+    private final SecurityRepository repository;
+
+    public SecurityService(SecurityRepository repository) {
+        this.repository = repository;
+    }
+
+    @Transactional(readOnly = true)
+    public List<SecurityDto> list() {
+        return repository.findAllByOrderByNameAsc().stream().map(SecurityDto::from).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public SecurityDto get(long id) {
+        return SecurityDto.from(find(id));
+    }
+
+    public SecurityDto create(SecurityRequest req) {
+        Map<IdentifierType, String> ids = normalizedIdentifiers(req.identifiers());
+        checkNoConflict(ids, null);
+        Security s = new Security(req.name().trim(), req.type(), currency(req), exchange(req), active(req));
+        ids.forEach(s::setIdentifier);
+        return save(s);
+    }
+
+    public SecurityDto update(long id, SecurityRequest req) {
+        Security s = find(id);
+        Map<IdentifierType, String> ids = normalizedIdentifiers(req.identifiers());
+        checkNoConflict(ids, id);
+        s.update(req.name().trim(), req.type(), currency(req), exchange(req), active(req));
+        // the request replaces all four identifier kinds: absent ones are removed
+        for (IdentifierType type : List.of(IdentifierType.TICKER, IdentifierType.ISIN,
+                IdentifierType.SEDOL, IdentifierType.CUSIP)) {
+            s.setIdentifier(type, ids.get(type));
+        }
+        return save(s);
+    }
+
+    public void delete(long id) {
+        Security s = find(id);
+        try {
+            repository.delete(s);
+            repository.flush();
+        } catch (DataIntegrityViolationException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "This security is used by holdings or transactions, so it cannot be deleted.");
+        }
+    }
+
+    /**
+     * For each candidate, the id of an existing security sharing any identifier with it (same type and
+     * value), or null. The result list is parallel to the input.
+     */
+    @Transactional(readOnly = true)
+    public List<Long> findMatchingSecurityIds(List<Identifiers> candidates) {
+        List<Map<IdentifierType, String>> normalized = candidates.stream().map(this::normalizedIdentifiers).toList();
+        List<String> values = normalized.stream().flatMap(m -> m.values().stream()).distinct().toList();
+        List<IdentifierMatch> matches = values.isEmpty() ? List.of() : repository.findIdentifierMatches(values);
+        List<Long> result = new ArrayList<>();
+        for (Map<IdentifierType, String> ids : normalized) {
+            result.add(matches.stream()
+                    .filter(m -> m.value().equals(ids.get(m.type())))
+                    .map(IdentifierMatch::securityId).findFirst().orElse(null));
+        }
+        return result;
+    }
+
+    private SecurityDto save(Security s) {
+        try {
+            return SecurityDto.from(repository.saveAndFlush(s));
+        } catch (DataIntegrityViolationException e) {   // lost a race with a concurrent insert
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A security with that identifier already exists.");
+        }
+    }
+
+    private Security find(long id) {
+        return repository.findWithIdentifiersById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Security not found."));
+    }
+
+    /** Trims and upper-cases identifiers and drops blanks. */
+    private Map<IdentifierType, String> normalizedIdentifiers(Identifiers ids) {
+        Map<IdentifierType, String> out = new LinkedHashMap<>();
+        out.put(IdentifierType.TICKER, clean(ids.symbol()));
+        out.put(IdentifierType.ISIN, clean(ids.isin()));
+        out.put(IdentifierType.SEDOL, clean(ids.sedol()));
+        out.put(IdentifierType.CUSIP, clean(ids.cusip()));
+        out.values().removeIf(v -> v == null);
+        return out;
+    }
+
+    private void checkNoConflict(Map<IdentifierType, String> ids, Long selfId) {
+        if (ids.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Provide at least one identifier.");
+        }
+        boolean clash = repository.findIdentifierMatches(ids.values()).stream()
+                .anyMatch(m -> m.value().equals(ids.get(m.type())) && !m.securityId().equals(selfId));
+        if (clash) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A security with that identifier already exists.");
+        }
+    }
+
+    private static String clean(String s) {
+        return s == null || s.isBlank() ? null : s.trim().toUpperCase(Locale.ROOT);
+    }
+
+    private static String currency(SecurityRequest req) {
+        return req.currency() == null || req.currency().isBlank() ? null : req.currency().toUpperCase(Locale.ROOT);
+    }
+
+    private static String exchange(SecurityRequest req) {
+        return req.exchange() == null || req.exchange().isBlank() ? null : req.exchange().trim();
+    }
+
+    private static boolean active(SecurityRequest req) {
+        return req.active() == null || req.active();
+    }
+}

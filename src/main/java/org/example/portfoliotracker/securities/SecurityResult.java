@@ -1,9 +1,20 @@
 package org.example.portfoliotracker.securities;
 
-/** One matching security. Identifier fields that Yahoo Finance does not supply are null. */
-public record SecurityResult(String name, Identifiers identifiers, String type, String exchange,
-                             String currency) {
+import jakarta.validation.constraints.Size;
 
-    public record Identifiers(String symbol, String isin, String sedol, String cusip) {
+/**
+ * One matching security. Identifier fields that Yahoo Finance does not supply are null.
+ * {@code securityType} is {@code type} mapped to our own types; {@code watchlistId} is the id of the
+ * matching row in the security table (any identifier matches), or null when not on the watchlist.
+ */
+public record SecurityResult(String name, Identifiers identifiers, String type, SecurityType securityType,
+                             String exchange, String currency, Long watchlistId) {
+
+    SecurityResult withWatchlistId(Long id) {
+        return new SecurityResult(name, identifiers, type, securityType, exchange, currency, id);
+    }
+
+    public record Identifiers(@Size(max = 50) String symbol, @Size(max = 50) String isin,
+                              @Size(max = 50) String sedol, @Size(max = 50) String cusip) {
     }
 }

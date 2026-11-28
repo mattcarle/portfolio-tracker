@@ -1,18 +1,20 @@
 import { useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
-export function Card({ title, subtitle, wide, children }: {
+export function Card({ title, subtitle, wide, as: Tag = 'main', children }: {
   title: string;
   subtitle?: string;
   wide?: boolean;
+  /** element to render as; use 'section' when several cards share a page */
+  as?: 'main' | 'section';
   children: ReactNode;
 }) {
   return (
-    <main className={wide ? 'card wide' : 'card'}>
+    <Tag className={wide ? 'card wide' : 'card'}>
       <h1>{title}</h1>
       {subtitle && <p className="sub">{subtitle}</p>}
       {children}
-    </main>
+    </Tag>
   );
 }
 

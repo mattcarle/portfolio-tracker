@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { api, type SecurityResult } from '../api';
+import { api, type Security, type SecurityResult } from '../api';
 import { Card, Field, FormError, SubmitButton } from '../components/ui';
 
 export default function SecurityLookupPage() {
@@ -8,6 +8,23 @@ export default function SecurityLookupPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [results, setResults] = useState<SecurityResult[] | null>(null);
+
+  const [watchlist, setWatchlist] = useState<Security[] | null>(null);
+  const [watchlistError, setWatchlistError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+
+  const loadWatchlist = useCallback(async () => {
+    try {
+      setWatchlist(await api.listSecurities());
+      setWatchlistError(null);
+    } catch (err) {
+      setWatchlistError(err instanceof Error ? err.message : 'Could not load the watchlist.');
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadWatchlist();
+  }, [loadWatchlist]);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -25,37 +42,107 @@ export default function SecurityLookupPage() {
     }
   }
 
+  async function addToWatchlist(r: SecurityResult) {
+    setAdding(true);
+    setError(null);
+    try {
+      const created = await api.createSecurity({
+        name: r.name,
+        type: r.securityType,
+        currency: r.currency,
+        exchange: r.exchange,
+        identifiers: r.identifiers,
+      });
+      setResults((prev) =>
+        prev && prev.map((x) => (x.identifiers.symbol === r.identifiers.symbol ? { ...x, watchlistId: created.id } : x)));
+      setWatchlist((prev) => (prev ? [...prev, created].sort((a, b) => a.name.localeCompare(b.name)) : prev));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not add to the watchlist.');
+      void loadWatchlist();
+    } finally {
+      setAdding(false);
+    }
+  }
+
   return (
-    <Card title="Security Lookup" subtitle="Search by name, symbol, ISIN, SEDOL or CUSIP." wide>
-      <form onSubmit={onSubmit}>
-        <Field label="Name or identifier" id="q" value={query} onChange={setQuery} maxLength={100} autoFocus />
-        <SubmitButton busy={busy}>Search</SubmitButton>
-      </form>
-      <FormError message={error} />
+    <div className="stack">
+      <Card title="Security Lookup" subtitle="Search by name, symbol, ISIN, SEDOL or CUSIP." wide as="section">
+        <form onSubmit={onSubmit}>
+          <Field label="Name or identifier" id="q" value={query} onChange={setQuery} maxLength={100} autoFocus />
+          <SubmitButton busy={busy}>Search</SubmitButton>
+        </form>
+        <FormError message={error} />
 
-      {results && results.length === 0 && <p className="muted">No matching securities found.</p>}
-      {results && results.length > 0 && (
-        <table>
-          <thead>
-            <tr><th>Name</th><th>Symbol</th><th>ISIN</th><th>SEDOL</th><th>CUSIP</th><th>Type</th><th>Currency</th></tr>
-          </thead>
-          <tbody>
-            {results.map((r) => (
-              <tr key={`${r.identifiers.symbol}`}>
-                <td>{r.name}{r.exchange && <div className="muted">{r.exchange}</div>}</td>
-                <td>{r.identifiers.symbol}</td>
-                <td>{r.identifiers.isin ?? '—'}</td>
-                <td>{r.identifiers.sedol ?? '—'}</td>
-                <td>{r.identifiers.cusip ?? '—'}</td>
-                <td>{r.type ?? '—'}</td>
-                <td>{r.currency ?? '—'}</td>
+        {results && results.length === 0 && <p className="muted">No matching securities found.</p>}
+        {results && results.length > 0 && (
+          <table>
+            <thead>
+              <tr>
+                <th aria-label="Add to watchlist" />
+                <th>Name</th><th>Symbol</th><th>ISIN</th><th>SEDOL</th><th>CUSIP</th><th>Type</th><th>Currency</th>
+                <th>Watchlist</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+            </thead>
+            <tbody>
+              {results.map((r) => {
+                const onWatchlist = r.watchlistId !== null;
+                return (
+                  <tr key={r.identifiers.symbol}>
+                    <td>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        title="Add to Watchlist"
+                        aria-label={`Add ${r.name} to Watchlist`}
+                        disabled={onWatchlist || adding}
+                        onClick={() => void addToWatchlist(r)}
+                      >
+                        +
+                      </button>
+                    </td>
+                    <td>{r.name}{r.exchange && <div className="muted">{r.exchange}</div>}</td>
+                    <td>{r.identifiers.symbol}</td>
+                    <td>{r.identifiers.isin ?? '—'}</td>
+                    <td>{r.identifiers.sedol ?? '—'}</td>
+                    <td>{r.identifiers.cusip ?? '—'}</td>
+                    <td>{r.type ?? '—'}</td>
+                    <td>{r.currency ?? '—'}</td>
+                    <td className="tick">{onWatchlist && <span title="On watchlist" aria-label="On watchlist">✓</span>}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
 
-      <Link className="btn secondary" to="/home">Back</Link>
-    </Card>
+        <Link className="btn secondary" to="/home">Back</Link>
+      </Card>
+
+      <Card title="Watchlist" subtitle="Securities you are tracking." wide as="section">
+        <FormError message={watchlistError} />
+        {watchlist === null && !watchlistError && <p className="muted">Loading…</p>}
+        {watchlist && watchlist.length === 0 && <p className="muted">No securities on the watchlist yet.</p>}
+        {watchlist && watchlist.length > 0 && (
+          <table>
+            <thead>
+              <tr><th>Name</th><th>Symbol</th><th>ISIN</th><th>SEDOL</th><th>CUSIP</th><th>Type</th><th>Currency</th></tr>
+            </thead>
+            <tbody>
+              {watchlist.map((s) => (
+                <tr key={s.id}>
+                  <td>{s.name}{s.exchange && <div className="muted">{s.exchange}</div>}</td>
+                  <td>{s.identifiers.symbol ?? '—'}</td>
+                  <td>{s.identifiers.isin ?? '—'}</td>
+                  <td>{s.identifiers.sedol ?? '—'}</td>
+                  <td>{s.identifiers.cusip ?? '—'}</td>
+                  <td>{s.type}</td>
+                  <td>{s.currency ?? '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+    </div>
   );
 }
