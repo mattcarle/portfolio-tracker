@@ -4,6 +4,7 @@ import { Card } from './components/ui';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import HomePage from './pages/HomePage';
 import LoginPage from './pages/LoginPage';
+import PortfoliosPage from './pages/PortfoliosPage';
 import RegisterPage from './pages/RegisterPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
 import SecurityLookupPage from './pages/SecurityLookupPage';
@@ -49,6 +50,7 @@ export default function App() {
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/home" element={user ? <HomePage /> : <Navigate to="/login" replace />} />
       <Route path="/securities" element={user ? <SecurityLookupPage /> : <Navigate to="/login" replace />} />
+      <Route path="/portfolios" element={user ? <PortfoliosPage /> : <Navigate to="/login" replace />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

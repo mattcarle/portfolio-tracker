@@ -38,3 +38,14 @@ th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); 
 .icon-btn:hover:not(:disabled), .icon-btn:focus-visible { background:var(--accent); color:#fff; }
 .icon-btn:disabled { border-color:var(--line); color:var(--muted); opacity:.5; cursor:not-allowed; }
 td.tick { color:var(--ok); font-weight:700; text-align:center; }
+select { width:100%; padding:10px 12px; border:1px solid var(--muted); border-radius:8px; background:var(--card); color:inherit; font:inherit; }
+label.check { display:flex; align-items:center; gap:8px; font-weight:400; }
+label.check input { width:auto; }
+.tree, .tree ul { list-style:none; margin:0; padding-left:0; }
+.tree ul { padding-left:22px; border-left:1px solid var(--line); margin-left:8px; }
+.tree-row { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:6px 0; border-bottom:1px solid var(--line); }
+.tree-actions { display:flex; gap:12px; align-items:center; white-space:nowrap; font-size:.9rem; }
+.link-btn { background:none; border:0; padding:0; color:var(--accent); font:inherit; cursor:pointer; text-decoration:underline; }
+.link-btn.danger { color:var(--err); }
+.badge { margin-left:8px; padding:1px 8px; border:1px solid var(--line); border-radius:10px; font-size:.75rem; color:var(--muted); }
+.panel { margin-top:20px; padding-top:4px; border-top:1px solid var(--line); }

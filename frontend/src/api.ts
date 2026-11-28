@@ -57,6 +57,16 @@ export interface Security {
 
 export type SecurityInput = Omit<Security, 'id' | 'active'> & { active?: boolean };
 
+export interface Portfolio {
+  id: number;
+  parentId: number | null;
+  name: string;
+  providerName: string | null;
+  active: boolean;
+}
+
+export type PortfolioInput = Omit<Portfolio, 'id'>;
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -144,4 +154,9 @@ export const api = {
   updateSecurity: (id: number, input: SecurityInput) =>
     request<Security>('PUT', `${API}/securities/${id}`, { json: input }),
   deleteSecurity: (id: number) => request<void>('DELETE', `${API}/securities/${id}`),
+  listPortfolios: () => request<Portfolio[]>('GET', `${API}/portfolios`),
+  createPortfolio: (input: PortfolioInput) => request<Portfolio>('POST', `${API}/portfolios`, { json: input }),
+  updatePortfolio: (id: number, input: PortfolioInput) =>
+    request<Portfolio>('PUT', `${API}/portfolios/${id}`, { json: input }),
+  deletePortfolio: (id: number) => request<void>('DELETE', `${API}/portfolios/${id}`),
 };
