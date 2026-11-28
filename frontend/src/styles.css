@@ -1,0 +1,34 @@
+:root { --bg:#f4f6f8; --card:#fff; --text:#1d2733; --muted:#5b6b7b; --accent:#1f6feb; --err:#b42318; --ok:#067647; --line:#dde3ea; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#10151b; --card:#19212a; --text:#e6edf3; --muted:#9aa7b4; --accent:#58a6ff; --err:#ff8a80; --ok:#56d364; --line:#2b3641; }
+}
+* { box-sizing: border-box; }
+body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+       background:var(--bg); color:var(--text); font:16px/1.5 system-ui, sans-serif; padding:16px; }
+#root { width:100%; display:flex; justify-content:center; }
+.card { background:var(--card); width:100%; max-width:420px; padding:32px; border-radius:12px;
+        box-shadow:0 2px 12px rgba(0,0,0,.12); }
+.card.wide { max-width:760px; }
+h1 { margin:0 0 8px; font-size:1.5rem; }
+h2 { font-size:1.1rem; margin:24px 0 8px; }
+p.sub, .muted { color:var(--muted); }
+label { display:block; margin:16px 0 4px; font-weight:600; }
+input { width:100%; padding:10px 12px; border:1px solid var(--muted); border-radius:8px;
+        background:transparent; color:inherit; font:inherit; }
+input[aria-invalid='true'] { border-color:var(--err); }
+input:disabled { opacity:.7; cursor:not-allowed; }
+.input-wrap { position:relative; }
+.input-wrap input { padding-right:44px; }
+.eye { position:absolute; top:0; right:0; height:100%; width:44px; display:flex; align-items:center; justify-content:center;
+       background:none; border:0; border-radius:0 8px 8px 0; color:var(--muted); cursor:pointer; }
+.eye:hover, .eye:focus-visible { color:var(--accent); }
+.btn { display:block; width:100%; margin-top:12px; padding:11px 14px; border:0; border-radius:8px; text-align:center;
+       background:var(--accent); color:#fff; font:inherit; font-weight:600; cursor:pointer; text-decoration:none; }
+.btn:disabled { opacity:.6; cursor:default; }
+.btn.secondary { background:transparent; color:var(--accent); border:1px solid var(--accent); }
+.error { color:var(--err); margin:4px 0 0; font-size:.9rem; }
+.notice { color:var(--ok); margin:12px 0; }
+.links { margin-top:20px; font-size:.9rem; display:flex; justify-content:space-between; }
+a { color:var(--accent); }
+table { width:100%; border-collapse:collapse; font-size:.9rem; }
+th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); }

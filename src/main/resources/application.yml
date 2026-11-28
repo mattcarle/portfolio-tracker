@@ -1,0 +1,103 @@
+spring:
+  application:
+    name: portfolio-tracker
+
+  config:
+    # Local development: pull app.db.user / app.db.password from the (git-ignored, not packaged)
+    # secrets file. Silently skipped when absent, e.g. in production.
+    import: optional:file:./src/main/resources/portfolio-tracker-secret.properties
+
+  datasource:
+    # Production: set DB_URL, DB_USER and DB_PASSWORD as environment variables.
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/portfolio_tracker?currentSchema=app}
+    username: ${DB_USER:${app.db.user:}}
+    password: ${DB_PASSWORD:${app.db.password:}}
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 10000
+
+  # SMTP server used for verification / password-reset emails. Defaults target a local
+  # catch-all dev server (e.g. Mailpit on port 1025). Override with MAIL_* env vars.
+  mail:
+    host: ${MAIL_HOST:smtp.resend.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:resend}          # Resend SMTP always uses the literal user name "resend"
+    # The password is the Resend API key: from MAIL_PASSWORD if set, otherwise resend.api.key in
+    # portfolio-tracker-secret.properties (imported above).
+    password: ${MAIL_PASSWORD:${resend.api.key:}}
+    properties:
+      mail.smtp.auth: ${MAIL_AUTH:true}
+      mail.smtp.starttls.enable: ${MAIL_STARTTLS:true}
+      mail.smtp.starttls.required: true
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
+
+  # Schema changes are managed by Liquibase (db/changelog). Migrations run at startup as the schema
+  # owner, since the application user has no DDL rights. Production: set LIQUIBASE_USER and
+  # LIQUIBASE_PASSWORD; locally they come from owner.db.* in the secrets file.
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+    default-schema: app
+    user: ${LIQUIBASE_USER:${owner.db.user:}}
+    password: ${LIQUIBASE_PASSWORD:${owner.db.password:}}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      # The schema is managed by Liquibase (db/changelog); Hibernate only checks that entities match it.
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_schema: app
+
+server:
+  port: 8080
+  # HTTPS only. Dev uses the self-signed certificate in ./certs (git-ignored); in production set
+  # SSL_KEYSTORE (e.g. file:/etc/ssl/app.p12) and SSL_KEYSTORE_PASSWORD, or terminate TLS at a proxy
+  # and set SSL_ENABLED=false.
+  ssl:
+    enabled: ${SSL_ENABLED:true}
+    key-store: ${SSL_KEYSTORE:file:./certs/localhost.p12}
+    key-store-type: PKCS12
+    key-store-password: ${SSL_KEYSTORE_PASSWORD:changeit}
+  error:
+    include-message: always
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        secure: true
+        same-site: lax
+
+app:
+  # Public URL of the web UI; used to build the links in emails. The default is the Vite dev
+  # server; in production set APP_BASE_URL to the app's real address.
+  base-url: ${APP_BASE_URL:https://localhost:5173}
+  auth:
+    verification-token-ttl: 24h
+    reset-token-ttl: 1h
+  mail:
+    from: ${MAIL_FROM:noreply@carle7.com}      # must be on the domain verified in Resend
+    # DEV ONLY: also write email links to the application log. Never enable in production.
+    log-links: ${MAIL_LOG_LINKS:false}
+
+management:
+  health:
+    mail:
+      enabled: false
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when-authorized
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+  api-docs:
+    path: /v3/api-docs

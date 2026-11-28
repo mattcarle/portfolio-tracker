@@ -1,0 +1,29 @@
+databaseChangeLog:
+  # Baseline: the schema as it existed before Liquibase was introduced. Databases that already
+  # have it (app_user exists) just record the changeset as run.
+  - changeSet:
+      id: 001-baseline
+      author: portfolio-tracker
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: app_user
+      changes:
+        - sqlFile:
+            path: db/changelog/001-baseline.sql
+            splitStatements: true
+            stripComments: true
+
+  - changeSet:
+      id: 002-security-currency-exchange
+      author: portfolio-tracker
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: security
+                columnName: currency
+      changes:
+        - sqlFile:
+            path: db/changelog/002-security-currency-exchange.sql
