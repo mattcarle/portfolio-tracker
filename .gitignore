@@ -14,3 +14,8 @@ src/main/resources/static/
 
 # Local dev TLS certificate and key
 certs/
+
+# Deployment secrets
+.env
+.mvn/wrapper/maven-wrapper.jar
+frontend/dist/

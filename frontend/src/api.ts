@@ -93,22 +93,25 @@ async function request<T>(method: 'GET' | 'POST', url: string, options: RequestO
   return (text ? JSON.parse(text) : undefined) as T;
 }
 
+/** The app is served under a path prefix (Vite's `base`); API calls carry it too. */
+const API = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/api`;
+
 export const api = {
-  status: () => request<SessionStatus>('GET', '/api/auth/status'),
+  status: () => request<SessionStatus>('GET', `${API}/auth/status`),
   login: (username: string, password: string) =>
-    request<UserInfo>('POST', '/api/auth/login', { form: { username, password } }),
-  logout: () => request<void>('POST', '/api/auth/logout'),
-  setup: (password: string) => request<{ message: string }>('POST', '/api/auth/setup', { json: { password } }),
+    request<UserInfo>('POST', `${API}/auth/login`, { form: { username, password } }),
+  logout: () => request<void>('POST', `${API}/auth/logout`),
+  setup: (password: string) => request<{ message: string }>('POST', `${API}/auth/setup`, { json: { password } }),
   register: (email: string, password: string) =>
-    request<{ message: string }>('POST', '/api/auth/register', { json: { email, password } }),
-  verify: (token: string) => request<{ message: string }>('POST', '/api/auth/verify', { json: { token } }),
+    request<{ message: string }>('POST', `${API}/auth/register`, { json: { email, password } }),
+  verify: (token: string) => request<{ message: string }>('POST', `${API}/auth/verify`, { json: { token } }),
   forgotPassword: (email: string) =>
-    request<{ message: string }>('POST', '/api/auth/forgot-password', { json: { email } }),
+    request<{ message: string }>('POST', `${API}/auth/forgot-password`, { json: { email } }),
   validateResetToken: (token: string) =>
-    request<{ valid: boolean }>('GET', `/api/auth/reset-password/validate?token=${encodeURIComponent(token)}`),
+    request<{ valid: boolean }>('GET', `${API}/auth/reset-password/validate?token=${encodeURIComponent(token)}`),
   resetPassword: (token: string, password: string) =>
-    request<{ message: string }>('POST', '/api/auth/reset-password', { json: { token, password } }),
-  listUsers: () => request<AdminUser[]>('GET', '/api/users'),
+    request<{ message: string }>('POST', `${API}/auth/reset-password`, { json: { token, password } }),
+  listUsers: () => request<AdminUser[]>('GET', `${API}/users`),
   searchSecurities: (q: string) =>
-    request<SecurityResult[]>('GET', `/api/securities/search?q=${encodeURIComponent(q)}`),
+    request<SecurityResult[]>('GET', `${API}/securities/search?q=${encodeURIComponent(q)}`),
 };

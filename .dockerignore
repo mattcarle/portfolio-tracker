@@ -1,0 +1,8 @@
+target/
+frontend/
+certs/
+.git/
+.idea/
+*.log
+# Local-only credentials - never copy into an image build context
+src/main/resources/*secret*.properties

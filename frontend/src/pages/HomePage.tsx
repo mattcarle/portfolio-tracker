@@ -47,8 +47,10 @@ export default function HomePage() {
       )}
 
       <Link className="btn" to="/securities">Security Lookup</Link>
-      {/* Plain link (not router): Swagger UI is served by the backend. */}
-      <a className="btn secondary" href="/swagger-ui.html">API documentation (Swagger UI)</a>
+      {/* Swagger UI is served by the backend, reachable only via the dev proxy (not behind Caddy). */}
+      {import.meta.env.DEV && (
+        <a className="btn secondary" href="/swagger-ui.html">API documentation (Swagger UI)</a>
+      )}
       <button className="btn" type="button" onClick={() => void logout()}>Log out</button>
     </Card>
   );

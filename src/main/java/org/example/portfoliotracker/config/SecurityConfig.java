@@ -6,6 +6,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletResponse;
 import org.example.portfoliotracker.auth.api.Dtos.ApiMessage;
 import org.example.portfoliotracker.auth.api.Dtos.UserInfo;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
@@ -33,6 +34,11 @@ import java.io.IOException;
 @EnableMethodSecurity
 public class SecurityConfig {
 
+    // Scopes the CSRF cookie to this app's path prefix (same as server.servlet.session.cookie.path),
+    // since it shares a domain with other apps behind carle7-edge.
+    @Value("${app.base-path}")
+    private String appBasePath;
+
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
@@ -40,17 +46,17 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectMapper mapper) throws Exception {
+        CookieCsrfTokenRepository csrfTokenRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        csrfTokenRepository.setCookiePath(appBasePath);
+
         http
             .csrf(csrf -> csrf
-                .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                .csrfTokenRepository(csrfTokenRepository)
                 .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
             .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class)
             .authorizeHttpRequests(auth -> auth
-                // public: auth API plus the SPA shell and its static assets (data stays behind the API)
-                .requestMatchers("/api/auth/**",
-                        "/", "/index.html", "/assets/**", "/favicon.svg",
-                        "/login", "/register", "/forgot-password", "/reset-password", "/verify", "/setup", "/home", "/securities",
-                        "/error", "/actuator/health").permitAll()
+                // public: auth API (the SPA itself is served by the frontend's Caddy, not this app)
+                .requestMatchers("/api/auth/**", "/error", "/actuator/health").permitAll()
                 .requestMatchers("/api/users", "/api/users/**").hasRole("ADMIN")
                 .anyRequest().authenticated())
             .formLogin(form -> form

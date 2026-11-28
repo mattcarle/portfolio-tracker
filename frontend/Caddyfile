@@ -1,0 +1,27 @@
+# This app runs behind the shared carle7-edge reverse proxy (see the carle7-edge repo), which
+# owns the real domain, TLS, and the site root - this Caddy only ever sees plain HTTP on the
+# Docker network, still carrying the $APP_PATH prefix the edge routed on. Its own site address is
+# deliberately just the port, not a hostname, so Caddy doesn't attempt automatic HTTPS for it.
+:80 {
+	encode gzip
+
+	# The app lives at $APP_PATH (see frontend/vite.config.ts's `base`) and calls
+	# $APP_PATH/api/... for its API (see frontend/src/api.ts). Caddy reorders bare directives by
+	# its own fixed precedence (try_files/file_server always run before reverse_proxy), so
+	# `handle`/`handle_path` blocks are used - they're evaluated in order and mutually exclusive.
+	handle {$APP_PATH:/portfolio-tracker}/api/* {
+		uri strip_prefix {$APP_PATH:/portfolio-tracker}
+		reverse_proxy {$APP_UPSTREAM:app}:8080
+	}
+
+	# The 3-arg redir form with an explicit `*` matcher is unambiguous (see energytracker's Caddyfile).
+	handle {$APP_PATH:/portfolio-tracker} {
+		redir * {$APP_PATH:/portfolio-tracker}/ 308
+	}
+
+	handle_path {$APP_PATH:/portfolio-tracker}/* {
+		root * /srv
+		file_server
+		try_files {path} /index.html
+	}
+}

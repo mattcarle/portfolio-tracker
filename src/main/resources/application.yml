@@ -67,13 +67,17 @@ server:
   servlet:
     session:
       cookie:
+        # Scoped to this app's path prefix so it doesn't collide with other apps on the same domain.
+        path: ${app.base-path}
         http-only: true
         secure: true
         same-site: lax
 
 app:
+  # Path prefix the app is served under behind the shared carle7-edge proxy; "/" for local dev.
+  base-path: ${APP_BASE_PATH:/}
   # Public URL of the web UI; used to build the links in emails. The default is the Vite dev
-  # server; in production set APP_BASE_URL to the app's real address.
+  # server; in production set APP_BASE_URL to the app's real address, including its path prefix.
   base-url: ${APP_BASE_URL:https://localhost:5173}
   auth:
     verification-token-ttl: 24h
