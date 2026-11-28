@@ -42,6 +42,9 @@ services:
       # Liquibase migrations run as the schema owner (the app user has no DDL rights).
       LIQUIBASE_USER: portfolio_tracker_owner
       LIQUIBASE_PASSWORD: ${DB_OWNER_PASSWORD}
+      # Swagger UI / OpenAPI docs are a dev-only convenience (on by default for local runs).
+      SPRINGDOC_SWAGGER_UI_ENABLED: "false"
+      SPRINGDOC_API_DOCS_ENABLED: "false"
       # Resend API key, used as the SMTP password.
       MAIL_PASSWORD: ${MAIL_PASSWORD:?set MAIL_PASSWORD (Resend API key) in .env}
     expose:
