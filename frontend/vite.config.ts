@@ -5,12 +5,13 @@ import react from '@vitejs/plugin-react';
 const backend = 'https://localhost:8080';
 
 // Self-signed dev certificate (see ../certs, generated once; git-ignored). Shared with the backend.
-const https = {
+// Only read for the dev server - the certs don't exist inside the Docker image build.
+const devHttps = () => ({
   key: readFileSync('../certs/localhost-key.pem'),
   cert: readFileSync('../certs/localhost-cert.pem'),
-};
+});
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, process.cwd(), '');
 
   // Deployed, the app is served at https://<domain>/portfolio-tracker/ behind the shared
@@ -24,7 +25,7 @@ export default defineConfig(({ mode }) => {
     plugins: [react()],
     server: {
       port: 5173,
-      https,
+      https: command === 'serve' ? devHttps() : undefined,
       // The frontend calls <basePath>/api/... in dev too (as deployed); the backend itself is
       // mapped at bare /api, so the prefix is stripped. secure:false: self-signed dev certificate.
       proxy: {
