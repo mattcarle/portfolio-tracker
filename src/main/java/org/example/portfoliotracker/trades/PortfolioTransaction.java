@@ -6,6 +6,8 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -17,6 +19,8 @@ public class PortfolioTransaction {
 
     public static final String TYPE_BUY = "BUY";
     public static final String TYPE_SELL = "SELL";
+    public static final String TYPE_DEPOSIT = "DEPOSIT";
+    public static final String TYPE_WITHDRAWAL = "WITHDRAWAL";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -45,6 +49,15 @@ public class PortfolioTransaction {
 
     private String reference;
 
+    /** Signed change to cash: negative for cash out (a buy), positive for cash in (a sell). */
+    @Column(name = "cash_amount")
+    private BigDecimal cashAmount;
+
+    /** ISO 4217 code of cashAmount. */
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(length = 3)
+    private String currency;
+
     @Column(name = "running_balance", nullable = false)
     private BigDecimal runningBalance;
 
@@ -54,7 +67,8 @@ public class PortfolioTransaction {
 
     public PortfolioTransaction(Long portfolioId, LocalDate date, Long securityId, LocalDate settlementDate,
                                 String type, String description, BigDecimal quantity, BigDecimal price,
-                                String reference, BigDecimal runningBalance) {
+                                String reference, BigDecimal cashAmount, String currency,
+                                BigDecimal runningBalance) {
         this.portfolioId = portfolioId;
         this.date = date;
         this.securityId = securityId;
@@ -64,6 +78,8 @@ public class PortfolioTransaction {
         this.quantity = quantity;
         this.price = price;
         this.reference = reference;
+        this.cashAmount = cashAmount;
+        this.currency = currency;
         this.runningBalance = runningBalance;
     }
 

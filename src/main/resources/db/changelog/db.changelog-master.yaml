@@ -48,3 +48,17 @@ databaseChangeLog:
       changes:
         - sqlFile:
             path: db/changelog/005-transaction-types-full.sql
+
+  - changeSet:
+      id: 006-transaction-cash-amount-currency
+      author: portfolio-tracker
+      changes:
+        - sqlFile:
+            path: db/changelog/006-transaction-cash-amount-currency.sql
+
+  - changeSet:
+      id: 007-cash-balance-currency
+      author: portfolio-tracker
+      changes:
+        - sqlFile:
+            path: db/changelog/007-cash-balance-currency.sql

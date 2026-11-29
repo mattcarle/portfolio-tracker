@@ -18,9 +18,6 @@ import java.time.LocalDate;
 @Transactional
 public class TradeService {
 
-    /** cash_balance and running_balance are NUMERIC(20,4): keep amounts well inside that. */
-    private static final BigDecimal MAX_AMOUNT = new BigDecimal("1000000000000000");
-
     private final PortfolioService portfolios;
     private final SecurityRepository securities;
     private final HoldingRepository holdings;
@@ -57,7 +54,7 @@ public class TradeService {
         }
         // positive quantity buys (cash out), negative sells (cash in)
         BigDecimal cashAmount = quantity.multiply(req.price()).negate().setScale(4, RoundingMode.HALF_UP);
-        if (cashAmount.abs().compareTo(MAX_AMOUNT) >= 0) {
+        if (cashAmount.abs().compareTo(CashBalance.MAX_AMOUNT) >= 0) {
             throw bad("The trade value is too large.");
         }
 
@@ -88,7 +85,7 @@ public class TradeService {
         if (newBalance.signum() < 0) {
             throw bad("Insufficient cash: the trade would leave a balance of " + newBalance.toPlainString() + ".");
         }
-        if (newBalance.compareTo(MAX_AMOUNT) >= 0) {
+        if (newBalance.compareTo(CashBalance.MAX_AMOUNT) >= 0) {
             throw bad("The resulting cash balance is too large.");
         }
 
@@ -101,12 +98,14 @@ public class TradeService {
         if (latest != null && latest.getAsOfDate().equals(date)) {
             latest.setBalance(newBalance);
         } else {
-            cashBalances.save(new CashBalance(req.portfolioId(), date, newBalance));
+            // a new balance row carries on the currency of the previous one
+            cashBalances.save(new CashBalance(req.portfolioId(), date, newBalance,
+                    latest == null ? null : latest.getCurrency()));
         }
         String type = quantity.signum() > 0 ? PortfolioTransaction.TYPE_BUY : PortfolioTransaction.TYPE_SELL;
         PortfolioTransaction tx = transactions.saveAndFlush(new PortfolioTransaction(req.portfolioId(), date,
                 security.getId(), req.settlementDate(), type, blankToNull(req.description()),
-                quantity, req.price(), blankToNull(req.reference()), newBalance));
+                quantity, req.price(), blankToNull(req.reference()), cashAmount, security.getCurrency(), newBalance));
 
         return new TradeDto(tx.getId(), req.portfolioId(), security.getId(), date, req.settlementDate(), quantity,
                 req.price(), blankToNull(req.description()), blankToNull(req.reference()), cashAmount, newBalance,
