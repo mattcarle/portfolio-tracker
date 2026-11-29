@@ -67,6 +67,17 @@ export interface Portfolio {
 
 export type PortfolioInput = Omit<Portfolio, 'id'>;
 
+export interface Holding {
+  id: number;
+  securityId: number;
+  securityName: string;
+  symbol: string | null;
+  currency: string | null;
+  fromDate: string; // ISO date
+  toDate: string | null; // null = currently held
+  quantity: number;
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -155,6 +166,8 @@ export const api = {
     request<Security>('PUT', `${API}/securities/${id}`, { json: input }),
   deleteSecurity: (id: number) => request<void>('DELETE', `${API}/securities/${id}`),
   listPortfolios: () => request<Portfolio[]>('GET', `${API}/portfolios`),
+  getPortfolio: (id: number) => request<Portfolio>('GET', `${API}/portfolios/${id}`),
+  listHoldings: (portfolioId: number) => request<Holding[]>('GET', `${API}/portfolios/${portfolioId}/holdings`),
   createPortfolio: (input: PortfolioInput) => request<Portfolio>('POST', `${API}/portfolios`, { json: input }),
   updatePortfolio: (id: number, input: PortfolioInput) =>
     request<Portfolio>('PUT', `${API}/portfolios/${id}`, { json: input }),

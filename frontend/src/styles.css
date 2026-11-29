@@ -49,3 +49,5 @@ label.check input { width:auto; }
 .link-btn.danger { color:var(--err); }
 .badge { margin-left:8px; padding:1px 8px; border:1px solid var(--line); border-radius:10px; font-size:.75rem; color:var(--muted); }
 .panel { margin-top:20px; padding-top:4px; border-top:1px solid var(--line); }
+th.num, td.num { text-align:right; }
+a.link-btn { display:inline; width:auto; }

@@ -162,6 +162,9 @@ export default function PortfoliosPage() {
                 </span>
               ) : (
                 <span className="tree-actions">
+                  {children.length === 0 && (
+                    <Link className="link-btn" to={`/portfolios/${p.id}`} aria-label={`Manage ${p.name}`}>Manage</Link>
+                  )}
                   <button type="button" className="link-btn" onClick={() => openAdd(p.id)}
                           title="Add a sub-portfolio" aria-label={`Add a sub-portfolio to ${p.name}`}>Add sub</button>
                   <button type="button" className="link-btn" onClick={() => openEdit(p)}
