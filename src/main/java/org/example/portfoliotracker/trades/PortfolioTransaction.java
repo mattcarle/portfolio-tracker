@@ -1,0 +1,71 @@
+package org.example.portfoliotracker.trades;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+
+/** A row of the transaction table. */
+@Entity
+@Table(name = "transaction")
+public class PortfolioTransaction {
+
+    public static final String TYPE_BUY = "BUY";
+    public static final String TYPE_SELL = "SELL";
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "portfolio_id", nullable = false)
+    private Long portfolioId;
+
+    @Column(nullable = false)
+    private LocalDate date;
+
+    @Column(name = "security_id")
+    private Long securityId;
+
+    @Column(name = "settlement_date")
+    private LocalDate settlementDate;
+
+    @Column(nullable = false)
+    private String type;
+
+    private String description;
+
+    private BigDecimal quantity;
+
+    private BigDecimal price;
+
+    private String reference;
+
+    @Column(name = "running_balance", nullable = false)
+    private BigDecimal runningBalance;
+
+    protected PortfolioTransaction() {
+        // for JPA
+    }
+
+    public PortfolioTransaction(Long portfolioId, LocalDate date, Long securityId, LocalDate settlementDate,
+                                String type, String description, BigDecimal quantity, BigDecimal price,
+                                String reference, BigDecimal runningBalance) {
+        this.portfolioId = portfolioId;
+        this.date = date;
+        this.securityId = securityId;
+        this.settlementDate = settlementDate;
+        this.type = type;
+        this.description = description;
+        this.quantity = quantity;
+        this.price = price;
+        this.reference = reference;
+        this.runningBalance = runningBalance;
+    }
+
+    public Long getId() { return id; }
+}

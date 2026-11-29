@@ -36,6 +36,12 @@ public class PortfolioService {
         return PortfolioDto.from(find(userId(username), id));
     }
 
+    /** Loads one of the user's portfolios and locks it until the surrounding transaction ends (404 if not theirs). */
+    public Portfolio lockOwned(String username, long id) {
+        return portfolios.findByIdAndUserIdForUpdate(id, userId(username))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Portfolio not found."));
+    }
+
     public PortfolioDto create(String username, PortfolioRequest req) {
         long userId = userId(username);
         requireOwnParent(userId, req.parentId());

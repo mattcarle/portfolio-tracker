@@ -43,6 +43,21 @@ public class Holding {
         // for JPA
     }
 
+    public Holding(Long portfolioId, Security security, LocalDate fromDate, BigDecimal quantity) {
+        this.portfolioId = portfolioId;
+        this.security = security;
+        this.fromDate = fromDate;
+        this.quantity = quantity;
+    }
+
+    /** Adds delta (negative to sell) to the quantity; a holding that reaches zero ends on the given date. */
+    public void adjust(BigDecimal delta, LocalDate date) {
+        this.quantity = quantity.add(delta);
+        if (quantity.signum() == 0) {
+            this.toDate = date;
+        }
+    }
+
     public Long getId() { return id; }
     public Long getPortfolioId() { return portfolioId; }
     public Security getSecurity() { return security; }
