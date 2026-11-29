@@ -47,6 +47,7 @@ export default function HomePage() {
       )}
 
       <Link className="btn" to="/portfolios">Portfolios</Link>
+      <Link className="btn" to="/cash">Cash</Link>
       <Link className="btn" to="/securities">Security Lookup</Link>
       <button className="btn" type="button" onClick={() => void logout()}>Log out</button>
     </Card>

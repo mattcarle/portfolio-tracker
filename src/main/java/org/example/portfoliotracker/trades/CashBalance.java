@@ -33,9 +33,9 @@ public class CashBalance {
     @Column(nullable = false)
     private BigDecimal balance;
 
-    /** ISO 4217 code of the balance; null on rows that predate currencies. */
+    /** ISO 4217 code of the balance. A portfolio has one balance row per date per currency. */
     @JdbcTypeCode(SqlTypes.CHAR)
-    @Column(length = 3)
+    @Column(length = 3, nullable = false)
     private String currency;
 
     protected CashBalance() {
@@ -54,6 +54,4 @@ public class CashBalance {
     public LocalDate getAsOfDate() { return asOfDate; }
     public BigDecimal getBalance() { return balance; }
     public String getCurrency() { return currency; }
-    public void setBalance(BigDecimal balance) { this.balance = balance; }
-    public void setCurrency(String currency) { this.currency = currency; }
-}
+    public void setBalance(BigDecimal balance) { this.balance = balance; }}

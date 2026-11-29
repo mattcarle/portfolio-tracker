@@ -13,6 +13,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.Locale;
 
 @Service
 @Transactional
@@ -75,15 +76,21 @@ public class TradeService {
             }
         }
 
-        // --- cash ---
-        CashBalance latest = cashBalances.findFirstByPortfolioIdOrderByAsOfDateDesc(req.portfolioId()).orElse(null);
+        // --- cash: settled from the portfolio's balance in the security's currency ---
+        if (security.getCurrency() == null) {
+            throw bad("The security has no currency, so the cash for the trade cannot be determined.");
+        }
+        String currency = security.getCurrency().toUpperCase(Locale.ROOT);
+        CashBalance latest = cashBalances
+                .findFirstByPortfolioIdAndCurrencyOrderByAsOfDateDesc(req.portfolioId(), currency).orElse(null);
         if (latest != null && date.isBefore(latest.getAsOfDate())) {
-            throw bad("The trade date cannot be before the portfolio's latest cash balance date ("
+            throw bad("The trade date cannot be before the latest " + currency + " cash balance date ("
                     + latest.getAsOfDate() + ").");
         }
         BigDecimal newBalance = (latest == null ? BigDecimal.ZERO : latest.getBalance()).add(cashAmount);
         if (newBalance.signum() < 0) {
-            throw bad("Insufficient cash: the trade would leave a balance of " + newBalance.toPlainString() + ".");
+            throw bad("Insufficient " + currency + " cash: the trade would leave a balance of "
+                    + newBalance.toPlainString() + ".");
         }
         if (newBalance.compareTo(CashBalance.MAX_AMOUNT) >= 0) {
             throw bad("The resulting cash balance is too large.");
@@ -98,18 +105,16 @@ public class TradeService {
         if (latest != null && latest.getAsOfDate().equals(date)) {
             latest.setBalance(newBalance);
         } else {
-            // a new balance row carries on the currency of the previous one
-            cashBalances.save(new CashBalance(req.portfolioId(), date, newBalance,
-                    latest == null ? null : latest.getCurrency()));
+            cashBalances.save(new CashBalance(req.portfolioId(), date, newBalance, currency));
         }
         String type = quantity.signum() > 0 ? PortfolioTransaction.TYPE_BUY : PortfolioTransaction.TYPE_SELL;
         PortfolioTransaction tx = transactions.saveAndFlush(new PortfolioTransaction(req.portfolioId(), date,
                 security.getId(), req.settlementDate(), type, blankToNull(req.description()),
-                quantity, req.price(), blankToNull(req.reference()), cashAmount, security.getCurrency(), newBalance));
+                quantity, req.price(), blankToNull(req.reference()), cashAmount, currency, newBalance));
 
         return new TradeDto(tx.getId(), req.portfolioId(), security.getId(), date, req.settlementDate(), quantity,
-                req.price(), blankToNull(req.description()), blankToNull(req.reference()), cashAmount, newBalance,
-                holding.getQuantity());
+                req.price(), blankToNull(req.description()), blankToNull(req.reference()), cashAmount, currency,
+                newBalance, holding.getQuantity());
     }
 
     private static ResponseStatusException bad(String message) {

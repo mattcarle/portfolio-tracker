@@ -38,6 +38,10 @@ public class Security {
 
     private String exchange;
 
+    /** 100 if the market quotes prices in a minor unit of currency (pence, cents), else 1. */
+    @Column(name = "price_divisor", nullable = false)
+    private short priceDivisor = 1;
+
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
 
@@ -48,15 +52,18 @@ public class Security {
         // for JPA
     }
 
-    public Security(String name, SecurityType type, String currency, String exchange, boolean active) {
-        update(name, type, currency, exchange, active);
+    public Security(String name, SecurityType type, String currency, String exchange, int priceDivisor,
+                    boolean active) {
+        update(name, type, currency, exchange, priceDivisor, active);
     }
 
-    public void update(String name, SecurityType type, String currency, String exchange, boolean active) {
+    public void update(String name, SecurityType type, String currency, String exchange, int priceDivisor,
+                       boolean active) {
         this.name = name;
         this.type = type;
         this.currency = currency;
         this.exchange = exchange;
+        this.priceDivisor = (short) priceDivisor;
         this.active = active;
     }
 
@@ -81,6 +88,7 @@ public class Security {
     public SecurityType getType() { return type; }
     public String getCurrency() { return currency; }
     public String getExchange() { return exchange; }
+    public int getPriceDivisor() { return priceDivisor; }
     public boolean isActive() { return active; }
     public List<Identifier> getIdentifiers() { return identifiers; }
 }

@@ -5,7 +5,9 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -22,12 +24,20 @@ public class CashController {
         this.cash = cash;
     }
 
+    @GetMapping
+    @Operation(summary = "Get a portfolio's cash balance and cash transactions",
+            description = "The latest cash balance in each currency (empty if none) and the 100 most recent "
+                    + "deposits and withdrawals, newest first. 404 if the portfolio is not yours.")
+    public CashSummaryDto get(Authentication auth, @RequestParam long portfolioId) {
+        return cash.summary(auth.getName(), portfolioId);
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Create a cash transaction",
             description = "A positive amount records a DEPOSIT, a negative amount a WITHDRAWAL, and the cash balance "
-                    + "moves by the amount. Rejected (400) if a withdrawal would take the balance below zero or the "
-                    + "currency differs from the portfolio's. 404 if the portfolio is not yours.")
+                    + "in that currency moves by the amount (each currency has its own balance). Rejected (400) if a "
+                    + "withdrawal would take that balance below zero. 404 if the portfolio is not yours.")
     public CashDto create(Authentication auth, @Valid @RequestBody CashRequest request) {
         return cash.create(auth.getName(), request);
     }

@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useAuth } from './auth/AuthContext';
 import { Card } from './components/ui';
+import CashPage from './pages/CashPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import HomePage from './pages/HomePage';
 import LoginPage from './pages/LoginPage';
@@ -53,6 +54,7 @@ export default function App() {
       <Route path="/securities" element={user ? <SecurityLookupPage /> : <Navigate to="/login" replace />} />
       <Route path="/portfolios" element={user ? <PortfoliosPage /> : <Navigate to="/login" replace />} />
       <Route path="/portfolios/:id" element={user ? <ManagePortfolioPage /> : <Navigate to="/login" replace />} />
+      <Route path="/cash" element={user ? <CashPage /> : <Navigate to="/login" replace />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

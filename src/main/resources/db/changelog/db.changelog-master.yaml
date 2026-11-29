@@ -62,3 +62,49 @@ databaseChangeLog:
       changes:
         - sqlFile:
             path: db/changelog/007-cash-balance-currency.sql
+
+  - changeSet:
+      id: 008-cash-balance-per-currency
+      author: portfolio-tracker
+      preConditions:
+        - onFail: HALT
+        - onFailMessage: cash_balance has rows with no currency - set their currency before running this changeset
+        - sqlCheck:
+            expectedResult: 0
+            sql: SELECT count(*) FROM cash_balance WHERE currency IS NULL
+      changes:
+        - sqlFile:
+            path: db/changelog/008-cash-balance-per-currency.sql
+
+  - changeSet:
+      id: 009-currency
+      author: portfolio-tracker
+      changes:
+        - sqlFile:
+            path: db/changelog/009-currency.sql
+
+  - changeSet:
+      id: 010-currency-foreign-keys
+      author: portfolio-tracker
+      preConditions:
+        - onFail: HALT
+        - onFailMessage: security, transaction or cash_balance holds a currency code that is not in the currency table - correct those rows first
+        - sqlCheck:
+            expectedResult: 0
+            sql: >-
+              SELECT (SELECT count(*) FROM security s WHERE s.currency IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM currency c WHERE c.code = s.currency))
+              + (SELECT count(*) FROM transaction t WHERE t.currency IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM currency c WHERE c.code = t.currency))
+              + (SELECT count(*) FROM cash_balance b WHERE b.currency IS NOT NULL
+              AND NOT EXISTS (SELECT 1 FROM currency c WHERE c.code = b.currency))
+      changes:
+        - sqlFile:
+            path: db/changelog/010-currency-foreign-keys.sql
+
+  - changeSet:
+      id: 011-security-price-divisor
+      author: portfolio-tracker
+      changes:
+        - sqlFile:
+            path: db/changelog/011-security-price-divisor.sql

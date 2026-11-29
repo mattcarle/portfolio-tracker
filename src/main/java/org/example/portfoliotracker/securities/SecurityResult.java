@@ -6,12 +6,14 @@ import jakarta.validation.constraints.Size;
  * One matching security. Identifier fields that Yahoo Finance does not supply are null.
  * {@code securityType} is {@code type} mapped to our own types; {@code watchlistId} is the id of the
  * matching row in the security table (any identifier matches), or null when not on the watchlist.
+ * {@code currency} is the major currency; {@code priceDivisor} is 100 when the market quotes prices in its
+ * minor unit (pence, cents) and 1 otherwise.
  */
 public record SecurityResult(String name, Identifiers identifiers, String type, SecurityType securityType,
-                             String exchange, String currency, Long watchlistId) {
+                             String exchange, String currency, int priceDivisor, Long watchlistId) {
 
     SecurityResult withWatchlistId(Long id) {
-        return new SecurityResult(name, identifiers, type, securityType, exchange, currency, id);
+        return new SecurityResult(name, identifiers, type, securityType, exchange, currency, priceDivisor, id);
     }
 
     public record Identifiers(@Size(max = 50) String symbol, @Size(max = 50) String isin,

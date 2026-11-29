@@ -1,5 +1,6 @@
 package org.example.portfoliotracker.securities;
 
+import org.example.portfoliotracker.currencies.CurrencyRepository;
 import org.example.portfoliotracker.securities.SecurityResult.Identifiers;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -18,9 +19,11 @@ import java.util.Map;
 public class SecurityService {
 
     private final SecurityRepository repository;
+    private final CurrencyRepository currencies;
 
-    public SecurityService(SecurityRepository repository) {
+    public SecurityService(SecurityRepository repository, CurrencyRepository currencies) {
         this.repository = repository;
+        this.currencies = currencies;
     }
 
     @Transactional(readOnly = true)
@@ -36,7 +39,7 @@ public class SecurityService {
     public SecurityDto create(SecurityRequest req) {
         Map<IdentifierType, String> ids = normalizedIdentifiers(req.identifiers());
         checkNoConflict(ids, null);
-        Security s = new Security(req.name().trim(), req.type(), currency(req), exchange(req), active(req));
+        Security s = new Security(req.name().trim(), req.type(), validCurrency(req), exchange(req), priceDivisor(req), active(req));
         ids.forEach(s::setIdentifier);
         return save(s);
     }
@@ -45,7 +48,7 @@ public class SecurityService {
         Security s = find(id);
         Map<IdentifierType, String> ids = normalizedIdentifiers(req.identifiers());
         checkNoConflict(ids, id);
-        s.update(req.name().trim(), req.type(), currency(req), exchange(req), active(req));
+        s.update(req.name().trim(), req.type(), validCurrency(req), exchange(req), priceDivisor(req), active(req));
         // the request replaces all four identifier kinds: absent ones are removed
         for (IdentifierType type : List.of(IdentifierType.TICKER, IdentifierType.ISIN,
                 IdentifierType.SEDOL, IdentifierType.CUSIP)) {
@@ -122,12 +125,26 @@ public class SecurityService {
         return s == null || s.isBlank() ? null : s.trim().toUpperCase(Locale.ROOT);
     }
 
-    private static String currency(SecurityRequest req) {
-        return req.currency() == null || req.currency().isBlank() ? null : req.currency().toUpperCase(Locale.ROOT);
+    /** The request's currency upper-cased (null if none), which must be a code in the currency table. */
+    private String validCurrency(SecurityRequest req) {
+        if (req.currency() == null || req.currency().isBlank()) return null;
+        String code = req.currency().toUpperCase(Locale.ROOT);
+        if (!currencies.existsById(code)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown currency: " + code + ".");
+        }
+        return code;
     }
 
     private static String exchange(SecurityRequest req) {
         return req.exchange() == null || req.exchange().isBlank() ? null : req.exchange().trim();
+    }
+
+    private static int priceDivisor(SecurityRequest req) {
+        int divisor = req.priceDivisor() == null ? 1 : req.priceDivisor();
+        if (divisor != 1 && divisor != 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Price divisor must be 1 or 100.");
+        }
+        return divisor;
     }
 
     private static boolean active(SecurityRequest req) {

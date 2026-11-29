@@ -49,7 +49,8 @@ public class SecurityLookupService {
                 idType == IdentifierType.ISIN ? id : null,
                 idType == IdentifierType.SEDOL ? id : null,
                 idType == IdentifierType.CUSIP ? id : null);
+        QuotedCurrency quoted = QuotedCurrency.of(yahoo.currency(q.symbol()).orElse(null));
         return new SecurityResult(q.name(), ids, q.type(), SecurityType.fromYahoo(q.type()), q.exchange(),
-                yahoo.currency(q.symbol()).orElse(null), null);
+                quoted.currency(), quoted.priceDivisor(), null);
     }
 }

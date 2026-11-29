@@ -51,6 +51,7 @@ export default function SecurityLookupPage() {
         type: r.securityType,
         currency: r.currency,
         exchange: r.exchange,
+        priceDivisor: r.priceDivisor,
         identifiers: r.identifiers,
       });
       setResults((prev) =>
@@ -106,7 +107,7 @@ export default function SecurityLookupPage() {
                     <td>{r.identifiers.sedol ?? '—'}</td>
                     <td>{r.identifiers.cusip ?? '—'}</td>
                     <td>{r.type ?? '—'}</td>
-                    <td>{r.currency ?? '—'}</td>
+                    <td>{r.currency ?? '—'}{r.priceDivisor === 100 && <div className="muted">quoted in minor units</div>}</td>
                     <td className="tick">{onWatchlist && <span title="On watchlist" aria-label="On watchlist">✓</span>}</td>
                   </tr>
                 );
@@ -136,7 +137,7 @@ export default function SecurityLookupPage() {
                   <td>{s.identifiers.sedol ?? '—'}</td>
                   <td>{s.identifiers.cusip ?? '—'}</td>
                   <td>{s.type}</td>
-                  <td>{s.currency ?? '—'}</td>
+                  <td>{s.currency ?? '—'}{s.priceDivisor === 100 && <div className="muted">quoted in minor units</div>}</td>
                 </tr>
               ))}
             </tbody>

@@ -7,12 +7,13 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import org.example.portfoliotracker.securities.SecurityResult.Identifiers;
 
-/** Body for creating or replacing a security. {@code active} defaults to true when omitted. */
+/** Body for creating or replacing a security. {@code active} defaults to true and {@code priceDivisor} to 1 when omitted; priceDivisor is 1 or 100. */
 public record SecurityRequest(
         @NotBlank @Size(max = 255) String name,
         @NotNull SecurityType type,
         @Pattern(regexp = "[A-Za-z]{3}", message = "must be a 3-letter currency code") String currency,
         @Size(max = 50) String exchange,
+        Integer priceDivisor,
         Boolean active,
         @NotNull @Valid Identifiers identifiers) {
 }

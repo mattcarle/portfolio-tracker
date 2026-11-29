@@ -30,7 +30,10 @@ export interface SecurityResult {
   type: string | null;
   securityType: SecurityType;
   exchange: string | null;
+  /** major currency, e.g. GBP even where the market quotes pence */
   currency: string | null;
+  /** 100 if prices are quoted in the currency's minor unit (pence, cents), else 1 */
+  priceDivisor: number;
   /** id of the matching row in the security table, or null if not on the watchlist */
   watchlistId: number | null;
 }
@@ -51,6 +54,7 @@ export interface Security {
   type: SecurityType;
   currency: string | null;
   exchange: string | null;
+  priceDivisor: number;
   active: boolean;
   identifiers: SecurityIdentifiers;
 }
@@ -76,6 +80,36 @@ export interface Holding {
   fromDate: string; // ISO date
   toDate: string | null; // null = currently held
   quantity: number;
+}
+
+export interface CashInput {
+  portfolioId: number;
+  date: string; // ISO date
+  amount: number; // positive = deposit, negative = withdrawal
+  currency: string;
+}
+
+export interface CashTransaction {
+  transactionId: number;
+  portfolioId: number;
+  date: string;
+  type: 'DEPOSIT' | 'WITHDRAWAL';
+  amount: number;
+  currency: string | null;
+  cashBalance: number;
+}
+
+export interface CashSummary {
+  /** latest balance in each currency the portfolio has held, by currency; empty if it has never had cash */
+  balances: { asOfDate: string; amount: number; currency: string }[];
+  /** most recent deposits and withdrawals (any currency), newest first; cashBalance is the balance after each */
+  transactions: CashTransaction[];
+}
+
+export interface Currency {
+  code: string;
+  name: string;
+  minorUnits: number | null;
 }
 
 export class ApiError extends Error {
@@ -168,6 +202,9 @@ export const api = {
   listPortfolios: () => request<Portfolio[]>('GET', `${API}/portfolios`),
   getPortfolio: (id: number) => request<Portfolio>('GET', `${API}/portfolios/${id}`),
   listHoldings: (portfolioId: number) => request<Holding[]>('GET', `${API}/portfolios/${portfolioId}/holdings`),
+  listCurrencies: () => request<Currency[]>('GET', `${API}/currencies`),
+  getCash: (portfolioId: number) => request<CashSummary>('GET', `${API}/cash?portfolioId=${portfolioId}`),
+  createCashTransaction: (input: CashInput) => request<CashTransaction>('POST', `${API}/cash`, { json: input }),
   createPortfolio: (input: PortfolioInput) => request<Portfolio>('POST', `${API}/portfolios`, { json: input }),
   updatePortfolio: (id: number, input: PortfolioInput) =>
     request<Portfolio>('PUT', `${API}/portfolios/${id}`, { json: input }),

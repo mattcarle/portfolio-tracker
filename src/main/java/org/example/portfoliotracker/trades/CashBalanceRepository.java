@@ -1,11 +1,20 @@
 package org.example.portfoliotracker.trades;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface CashBalanceRepository extends JpaRepository<CashBalance, Long> {
 
-    /** The most recent balance row for a portfolio. */
-    Optional<CashBalance> findFirstByPortfolioIdOrderByAsOfDateDesc(Long portfolioId);
+    /** The most recent balance row for a portfolio in one currency. */
+    Optional<CashBalance> findFirstByPortfolioIdAndCurrencyOrderByAsOfDateDesc(Long portfolioId, String currency);
+
+    /** The most recent balance row for each currency a portfolio holds, by currency. */
+    @Query("select b from CashBalance b where b.portfolioId = :portfolioId and b.asOfDate = "
+            + "(select max(b2.asOfDate) from CashBalance b2 where b2.portfolioId = b.portfolioId "
+            + "and b2.currency = b.currency) order by b.currency")
+    List<CashBalance> findLatestPerCurrency(@Param("portfolioId") Long portfolioId);
 }
