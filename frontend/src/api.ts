@@ -112,6 +112,33 @@ export interface Currency {
   minorUnits: number | null;
 }
 
+export interface TradeInput {
+  portfolioId: number;
+  securityId: number;
+  date: string; // ISO date
+  settlementDate: string | null;
+  quantity: number; // positive buys, negative sells
+  price: number; // in the security's (major) currency
+  description: string | null;
+  reference: string | null;
+}
+
+export interface TradeResult {
+  transactionId: number;
+  portfolioId: number;
+  securityId: number;
+  date: string;
+  settlementDate: string | null;
+  quantity: number;
+  price: number;
+  description: string | null;
+  reference: string | null;
+  cashAmount: number; // signed change to cash (negative for a buy)
+  currency: string;
+  cashBalance: number; // balance in that currency afterwards
+  holdingQuantity: number; // quantity now held
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -204,6 +231,7 @@ export const api = {
   listHoldings: (portfolioId: number) => request<Holding[]>('GET', `${API}/portfolios/${portfolioId}/holdings`),
   listCurrencies: () => request<Currency[]>('GET', `${API}/currencies`),
   getCash: (portfolioId: number) => request<CashSummary>('GET', `${API}/cash?portfolioId=${portfolioId}`),
+  createTrade: (input: TradeInput) => request<TradeResult>('POST', `${API}/trades`, { json: input }),
   createCashTransaction: (input: CashInput) => request<CashTransaction>('POST', `${API}/cash`, { json: input }),
   createPortfolio: (input: PortfolioInput) => request<Portfolio>('POST', `${API}/portfolios`, { json: input }),
   updatePortfolio: (id: number, input: PortfolioInput) =>

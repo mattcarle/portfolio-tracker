@@ -11,6 +11,7 @@ import RegisterPage from './pages/RegisterPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
 import SecurityLookupPage from './pages/SecurityLookupPage';
 import SetupPage from './pages/SetupPage';
+import TradesPage from './pages/TradesPage';
 import VerifyPage from './pages/VerifyPage';
 
 export default function App() {
@@ -55,6 +56,7 @@ export default function App() {
       <Route path="/portfolios" element={user ? <PortfoliosPage /> : <Navigate to="/login" replace />} />
       <Route path="/portfolios/:id" element={user ? <ManagePortfolioPage /> : <Navigate to="/login" replace />} />
       <Route path="/cash" element={user ? <CashPage /> : <Navigate to="/login" replace />} />
+      <Route path="/trades" element={user ? <TradesPage /> : <Navigate to="/login" replace />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
