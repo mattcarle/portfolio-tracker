@@ -87,6 +87,7 @@ export interface CashInput {
   date: string; // ISO date
   amount: number; // positive = deposit, negative = withdrawal
   currency: string;
+  description?: string | null;
 }
 
 export interface CashTransaction {
@@ -97,6 +98,7 @@ export interface CashTransaction {
   amount: number;
   currency: string | null;
   cashBalance: number;
+  description: string | null;
 }
 
 export interface CashSummary {

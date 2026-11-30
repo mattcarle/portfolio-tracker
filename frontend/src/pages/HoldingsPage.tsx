@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, type Holding, type Portfolio } from '../api';
 import { Card, FormError } from '../components/ui';
+import { pathName } from '../portfolioNames';
 
 interface PortfolioHoldings {
   portfolio: Portfolio;
@@ -10,16 +11,6 @@ interface PortfolioHoldings {
 
 function qty(n: number): string {
   return n.toLocaleString(undefined, { maximumFractionDigits: 6 });
-}
-
-/** Names of a portfolio and its ancestors, e.g. "Pensions / SIPP". */
-function pathName(p: Portfolio, all: Portfolio[]): string {
-  const names = [p.name];
-  for (let cur: Portfolio | undefined = p; cur?.parentId != null; ) {
-    cur = all.find((x) => x.id === cur!.parentId);
-    if (cur) names.unshift(cur.name);
-  }
-  return names.join(' / ');
 }
 
 export default function HoldingsPage() {

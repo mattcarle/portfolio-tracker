@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { api, type Portfolio, type Security, type TradeResult } from '../api';
 import { Card, Field, FormError } from '../components/ui';
 
@@ -20,12 +20,14 @@ function money(n: number, currency: string): string {
   return `${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4 })} ${currency}`;
 }
 
+/** Buy or sell for one portfolio, opened from its Manage Portfolio page (/portfolios/:id/trades). */
 export default function TradesPage() {
-  const [portfolios, setPortfolios] = useState<Portfolio[] | null>(null);
+  const { id } = useParams();
+  const portfolioId = Number(id);
+  const [portfolio, setPortfolio] = useState<Portfolio | null>(null);
   const [securities, setSecurities] = useState<Security[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const [portfolioId, setPortfolioId] = useState('');
   const [securityId, setSecurityId] = useState('');
   const [side, setSide] = useState<Side>('BUY');
   const [date, setDate] = useState(today);
@@ -40,14 +42,16 @@ export default function TradesPage() {
   const [done, setDone] = useState<{ side: Side; securityName: string; result: TradeResult } | null>(null);
 
   useEffect(() => {
-    api.listPortfolios().then(setPortfolios).catch((e) =>
-      setLoadError(e instanceof Error ? e.message : 'Could not load portfolios.'));
+    if (!Number.isInteger(portfolioId)) {
+      setLoadError('Portfolio not found.');
+      return;
+    }
+    api.getPortfolio(portfolioId).then(setPortfolio).catch((e) =>
+      setLoadError(e instanceof Error ? e.message : 'Could not load the portfolio.'));
     api.listSecurities().then(setSecurities).catch((e) =>
       setLoadError(e instanceof Error ? e.message : 'Could not load securities.'));
-  }, []);
+  }, [portfolioId]);
 
-  // Trades go into portfolios that have no sub-portfolios (the same ones that can be managed).
-  const leaves = (portfolios ?? []).filter((p) => !portfolios!.some((q) => q.parentId === p.id));
   const security = securities?.find((s) => String(s.id) === securityId) ?? null;
 
   const qtyOk = NUMBER_RE.test(quantity.trim()) && Number(quantity) > 0;
@@ -56,7 +60,6 @@ export default function TradesPage() {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!portfolioId) return setError('Choose a portfolio.');
     if (!security) return setError('Choose a security.');
     if (!security.currency) return setError('This security has no currency, so it cannot be traded.');
     if (!date) return setError('Choose the trade date.');
@@ -69,7 +72,7 @@ export default function TradesPage() {
     setDone(null);
     try {
       const result = await api.createTrade({
-        portfolioId: Number(portfolioId),
+        portfolioId,
         securityId: security.id,
         date,
         settlementDate: settlementDate || null,
@@ -89,25 +92,20 @@ export default function TradesPage() {
     }
   }
 
-  const ready = portfolios !== null && securities !== null;
+  const ready = portfolio !== null && securities !== null;
 
   return (
-    <Card title="Trades" subtitle="Record a buy or sell. It updates the holding and the cash balance." wide>
+    <Card title="Trade" subtitle={portfolio?.name} wide>
       <FormError message={loadError} />
-      {ready && leaves.length === 0 && (
-        <p className="muted">You have no portfolios yet. <Link to="/portfolios">Create one</Link> first.</p>
-      )}
+      {!loadError && !ready && <p className="muted">Loading…</p>}
       {ready && securities.length === 0 && (
         <p className="muted">Your watchlist is empty. <Link to="/securities">Add a security</Link> first.</p>
       )}
 
-      {ready && leaves.length > 0 && securities.length > 0 && (
+      {ready && securities.length > 0 && (
         <form onSubmit={onSubmit}>
           <label htmlFor="trade-portfolio">Portfolio</label>
-          <select id="trade-portfolio" value={portfolioId} onChange={(e) => setPortfolioId(e.target.value)}>
-            <option value="">Choose a portfolio…</option>
-            {leaves.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
+          <input id="trade-portfolio" value={portfolio.name} readOnly />
 
           <label htmlFor="trade-security">Security</label>
           <select id="trade-security" value={securityId} onChange={(e) => setSecurityId(e.target.value)}>
@@ -181,7 +179,9 @@ export default function TradesPage() {
         </section>
       )}
 
-      <Link className="btn secondary" to="/home">Back</Link>
+      <Link className="btn secondary" to={Number.isInteger(portfolioId) ? `/portfolios/${portfolioId}` : '/portfolios'}>
+        Back to portfolio
+      </Link>
     </Card>
   );
 }

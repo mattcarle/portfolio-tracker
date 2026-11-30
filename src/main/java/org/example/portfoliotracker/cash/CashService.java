@@ -84,10 +84,11 @@ public class CashService {
         } else {
             cashBalances.save(new CashBalance(req.portfolioId(), date, newBalance, currency));
         }
+        String description = req.description() == null || req.description().isBlank() ? null : req.description().trim();
         String type = amount.signum() > 0 ? PortfolioTransaction.TYPE_DEPOSIT : PortfolioTransaction.TYPE_WITHDRAWAL;
         PortfolioTransaction tx = transactions.saveAndFlush(new PortfolioTransaction(req.portfolioId(), date, null,
-                null, type, null, null, null, null, amount, currency, newBalance));
-        return new CashDto(tx.getId(), req.portfolioId(), date, type, amount, currency, newBalance);
+                null, type, description, null, null, null, amount, currency, newBalance));
+        return new CashDto(tx.getId(), req.portfolioId(), date, type, amount, currency, newBalance, description);
     }
 
     /**
@@ -105,7 +106,7 @@ public class CashService {
                         List.of(PortfolioTransaction.TYPE_DEPOSIT, PortfolioTransaction.TYPE_WITHDRAWAL))
                 .stream()
                 .map(t -> new CashDto(t.getId(), t.getPortfolioId(), t.getDate(), t.getType(), t.getCashAmount(),
-                        t.getCurrency(), t.getRunningBalance()))
+                        t.getCurrency(), t.getRunningBalance(), t.getDescription()))
                 .toList();
         return new CashSummaryDto(balances, transactions);
     }

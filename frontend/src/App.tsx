@@ -56,8 +56,8 @@ export default function App() {
       <Route path="/securities" element={user ? <SecurityLookupPage /> : <Navigate to="/login" replace />} />
       <Route path="/portfolios" element={user ? <PortfoliosPage /> : <Navigate to="/login" replace />} />
       <Route path="/portfolios/:id" element={user ? <ManagePortfolioPage /> : <Navigate to="/login" replace />} />
-      <Route path="/cash" element={user ? <CashPage /> : <Navigate to="/login" replace />} />
-      <Route path="/trades" element={user ? <TradesPage /> : <Navigate to="/login" replace />} />
+      <Route path="/portfolios/:id/cash" element={user ? <CashPage /> : <Navigate to="/login" replace />} />
+      <Route path="/portfolios/:id/trades" element={user ? <TradesPage /> : <Navigate to="/login" replace />} />
       <Route path="/holdings" element={user ? <HoldingsPage /> : <Navigate to="/login" replace />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

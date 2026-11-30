@@ -51,3 +51,4 @@ label.check input { width:auto; }
 .panel { margin-top:20px; padding-top:4px; border-top:1px solid var(--line); }
 th.num, td.num { text-align:right; }
 a.link-btn { display:inline; width:auto; }
+input[readonly] { opacity:.75; cursor:default; }

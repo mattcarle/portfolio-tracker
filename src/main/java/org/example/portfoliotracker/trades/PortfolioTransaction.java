@@ -87,6 +87,7 @@ public class PortfolioTransaction {
     public Long getPortfolioId() { return portfolioId; }
     public LocalDate getDate() { return date; }
     public String getType() { return type; }
+    public String getDescription() { return description; }
     public BigDecimal getCashAmount() { return cashAmount; }
     public String getCurrency() { return currency; }
     public BigDecimal getRunningBalance() { return runningBalance; }
