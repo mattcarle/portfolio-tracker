@@ -1,0 +1,18 @@
+# Profile "test": an in-memory H2 database instead of PostgreSQL. Liquibase is off; Hibernate builds the
+# schema from the entities, and data.sql adds the reference data (currencies) the tests need.
+spring:
+  datasource:
+    # the "app" schema matches hibernate.default_schema in application.yml
+    url: jdbc:h2:mem:portfolio_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1;NON_KEYWORDS=VALUE;INIT=CREATE SCHEMA IF NOT EXISTS app\;SET SCHEMA app
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  liquibase:
+    enabled: false
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    defer-datasource-initialization: true
+  sql:
+    init:
+      mode: always

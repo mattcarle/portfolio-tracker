@@ -43,14 +43,16 @@ public class PortfolioTransaction {
 
     private String description;
 
+    @Column(precision = 20, scale = 6)
     private BigDecimal quantity;
 
+    @Column(precision = 20, scale = 6)
     private BigDecimal price;
 
     private String reference;
 
     /** Signed change to cash: negative for cash out (a buy), positive for cash in (a sell). */
-    @Column(name = "cash_amount")
+    @Column(name = "cash_amount", precision = 20, scale = 4)
     private BigDecimal cashAmount;
 
     /** ISO 4217 code of cashAmount. */
@@ -58,7 +60,7 @@ public class PortfolioTransaction {
     @Column(length = 3)
     private String currency;
 
-    @Column(name = "running_balance", nullable = false)
+    @Column(name = "running_balance", nullable = false, precision = 20, scale = 4)
     private BigDecimal runningBalance;
 
     protected PortfolioTransaction() {

@@ -30,7 +30,7 @@ public class CashBalance {
     @Column(name = "as_of_date", nullable = false)
     private LocalDate asOfDate;
 
-    @Column(nullable = false)
+    @Column(nullable = false, precision = 20, scale = 4)
     private BigDecimal balance;
 
     /** ISO 4217 code of the balance. A portfolio has one balance row per date per currency. */

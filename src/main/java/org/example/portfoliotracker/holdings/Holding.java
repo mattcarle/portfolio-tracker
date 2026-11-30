@@ -40,7 +40,7 @@ public class Holding {
     @Column(name = "to_date")
     private LocalDate toDate;
 
-    @Column(nullable = false)
+    @Column(nullable = false, precision = 20, scale = 6)
     private BigDecimal quantity;
 
     protected Holding() {
