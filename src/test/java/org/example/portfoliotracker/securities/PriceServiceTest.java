@@ -1,0 +1,130 @@
+package org.example.portfoliotracker.securities;
+
+import org.example.portfoliotracker.DatabaseTestSupport;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/** The price service with a stand-in for Yahoo (no network); securities come from the H2 database. */
+class PriceServiceTest extends DatabaseTestSupport {
+
+    YahooFinanceClient yahoo = mock(YahooFinanceClient.class);
+    PriceService prices;
+
+    @BeforeEach
+    void setUp() {
+        prices = new PriceService(securities, yahoo);
+    }
+
+    static LocalDate day(String date) {
+        return LocalDate.parse(date);
+    }
+
+    static YahooFinanceClient.DailyClose close(String date, String price) {
+        return new YahooFinanceClient.DailyClose(day(date), new BigDecimal(price));
+    }
+
+    @Test
+    void returnsTheClosingPricesForARangeOfDates() {
+        Security apple = newSecurity("Apple", "USD");
+        when(yahoo.closingPrices("APPLE", day("2025-11-28"), day("2025-12-02"))).thenReturn(
+                new YahooFinanceClient.ClosingPrices("USD",
+                        List.of(close("2025-11-28", "278.85"), close("2025-12-01", "283.10"))));
+
+        SecurityPricesDto result = prices.closingPrices(apple.getId(), day("2025-11-28"), day("2025-12-02"));
+
+        assertThat(result.securityId()).isEqualTo(apple.getId());
+        assertThat(result.symbol()).isEqualTo("APPLE");
+        assertThat(result.currency()).isEqualTo("USD");
+        assertThat(result.priceDivisor()).isEqualTo(1);
+        assertThat(result.prices()).extracting(PriceDto::date).containsExactly(day("2025-11-28"), day("2025-12-01"));
+        assertThat(result.prices().get(0).price()).isEqualByComparingTo("278.85");
+        assertThat(result.prices().get(1).price()).isEqualByComparingTo("283.10");
+    }
+
+    @Test
+    void aSingleDateIsARangeOfOneDay() {
+        Security apple = newSecurity("Apple", "USD");
+        when(yahoo.closingPrices("APPLE", day("2025-12-01"), day("2025-12-01"))).thenReturn(
+                new YahooFinanceClient.ClosingPrices("USD", List.of(close("2025-12-01", "283.10"))));
+
+        SecurityPricesDto result = prices.closingPrices(apple.getId(), day("2025-12-01"), day("2025-12-01"));
+
+        assertThat(result.prices()).hasSize(1);
+        assertThat(result.prices().get(0).date()).isEqualTo(day("2025-12-01"));
+    }
+
+    @Test
+    void aDayWithoutTradingGivesAnEmptyList() {
+        Security apple = newSecurity("Apple", "USD");
+        when(yahoo.closingPrices(any(), any(), any()))
+                .thenReturn(new YahooFinanceClient.ClosingPrices("USD", List.of()));
+
+        SecurityPricesDto result = prices.closingPrices(apple.getId(), day("2025-11-29"), day("2025-11-29"));   // a Saturday
+
+        assertThat(result.prices()).isEmpty();
+    }
+
+    @Test
+    void pencePricesAreConvertedToPoundsUsingThePriceDivisor() {
+        Security london = new Security("London Fund", SecurityType.ETF, "GBP", "LSE", 100, true);
+        london.setIdentifier(IdentifierType.TICKER, "LNDN.L");
+        london = securities.save(london);
+        when(yahoo.closingPrices("LNDN.L", day("2025-11-28"), day("2025-11-28"))).thenReturn(
+                new YahooFinanceClient.ClosingPrices("GBp", List.of(close("2025-11-28", "4512.50"))));
+
+        SecurityPricesDto result = prices.closingPrices(london.getId(), day("2025-11-28"), day("2025-11-28"));
+
+        assertThat(result.currency()).isEqualTo("GBP");
+        assertThat(result.priceDivisor()).isEqualTo(100);
+        assertThat(result.prices().get(0).price()).isEqualByComparingTo("45.125");
+    }
+
+    @Test
+    void anUnknownSecurityIsNotFound() {
+        assertRejected(() -> prices.closingPrices(999_999L, day("2025-12-01"), day("2025-12-01")), 404, "not found");
+        verify(yahoo, never()).closingPrices(any(), any(), any());
+    }
+
+    @Test
+    void aSecurityWithoutATickerCannotBePriced() {
+        Security noTicker = securities.save(new Security("No Ticker", SecurityType.OTHER, "USD", null, 1, true));
+
+        assertRejected(() -> prices.closingPrices(noTicker.getId(), day("2025-12-01"), day("2025-12-01")),
+                400, "no ticker");
+        verify(yahoo, never()).closingPrices(any(), any(), any());
+    }
+
+    @Test
+    void theEndDateCannotBeBeforeTheStartDate() {
+        Security apple = newSecurity("Apple", "USD");
+
+        assertRejected(() -> prices.closingPrices(apple.getId(), day("2025-12-02"), day("2025-12-01")),
+                400, "before the start");
+        verify(yahoo, never()).closingPrices(any(), any(), any());
+    }
+
+    @Test
+    void theRangeIsLimited() {
+        Security apple = newSecurity("Apple", "USD");
+        LocalDate from = day("2000-01-01");
+        when(yahoo.closingPrices(any(), any(), any()))
+                .thenReturn(new YahooFinanceClient.ClosingPrices("USD", List.of()));
+
+        assertRejected(() -> prices.closingPrices(apple.getId(), from, from.plusDays(PriceService.MAX_DAYS + 1)),
+                400, "at most");
+        prices.closingPrices(apple.getId(), from, from.plusDays(PriceService.MAX_DAYS));   // the limit itself is fine
+        verify(yahoo).closingPrices(eq("APPLE"), eq(from), eq(from.plusDays(PriceService.MAX_DAYS)));
+    }
+}

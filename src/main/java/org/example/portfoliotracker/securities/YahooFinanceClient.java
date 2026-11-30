@@ -3,15 +3,22 @@ package org.example.portfoliotracker.securities;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.TreeMap;
 
 /** Thin client for the unofficial, unauthenticated Yahoo Finance search and chart endpoints. */
 @Component
@@ -73,6 +80,63 @@ public class YahooFinanceClient {
         } catch (RuntimeException e) {
             return Optional.empty();
         }
+    }
+
+    /** One trading day's closing price, in the units Yahoo quotes (e.g. pence for London). */
+    public record DailyClose(LocalDate date, BigDecimal close) {
+    }
+
+    /** Closing prices for a symbol; currency is as Yahoo reports it (e.g. "GBp"), null if there was no data. */
+    public record ClosingPrices(String currency, List<DailyClose> closes) {
+    }
+
+    /**
+     * Daily closing prices for the dates from..to inclusive, oldest first. Only days the market traded are
+     * returned (no weekends or holidays), and the latest day's close is the last price while it is still
+     * trading. Throws RestClientException if Yahoo cannot be reached; an unknown symbol gives no closes.
+     */
+    public ClosingPrices closingPrices(String symbol, LocalDate from, LocalDate to) {
+        // pad the window by a day each side: Yahoo bounds are instants, the exchange dates are local
+        URI uri = UriComponentsBuilder.fromUriString("https://query1.finance.yahoo.com/v8/finance/chart/{symbol}")
+                .queryParam("period1", from.minusDays(1).atStartOfDay(ZoneOffset.UTC).toEpochSecond())
+                .queryParam("period2", to.plusDays(2).atStartOfDay(ZoneOffset.UTC).toEpochSecond())
+                .queryParam("interval", "1d")
+                .build(symbol);
+        JsonNode root;
+        try {
+            root = http.get().uri(uri).retrieve().body(JsonNode.class);
+        } catch (HttpClientErrorException.NotFound e) {
+            return new ClosingPrices(null, List.of());   // Yahoo answers 404 for a symbol it does not know
+        }
+        return parseClosingPrices(root, from, to);
+    }
+
+    /** Reads Yahoo's chart response. Package-private for tests. */
+    static ClosingPrices parseClosingPrices(JsonNode root, LocalDate from, LocalDate to) {
+        JsonNode result = root == null ? null : root.path("chart").path("result").path(0);
+        if (result == null || result.isMissingNode() || result.isNull()) {
+            return new ClosingPrices(null, List.of());
+        }
+        JsonNode meta = result.path("meta");
+        int gmtOffset = meta.path("gmtoffset").asInt(0);                 // exchange time zone, in seconds
+        int decimals = meta.path("priceHint").asInt(6);                  // decimals Yahoo shows for this symbol
+        JsonNode timestamps = result.path("timestamp");
+        JsonNode closes = result.path("indicators").path("quote").path(0).path("close");
+
+        // keyed by date so a repeated day (the latest bar can appear twice) keeps its last value
+        TreeMap<LocalDate, BigDecimal> byDate = new TreeMap<>();
+        for (int i = 0; i < timestamps.size(); i++) {
+            JsonNode close = closes.path(i);
+            if (!close.isNumber()) continue;                              // no trading data for that bar
+            LocalDate date = Instant.ofEpochSecond(timestamps.path(i).asLong() + gmtOffset)
+                    .atZone(ZoneOffset.UTC).toLocalDate();
+            if (date.isBefore(from) || date.isAfter(to)) continue;
+            // Yahoo sends single-precision values (278.8500061035156); round to its display precision
+            byDate.put(date, BigDecimal.valueOf(close.asDouble()).setScale(decimals, RoundingMode.HALF_UP));
+        }
+        List<DailyClose> out = new ArrayList<>();
+        byDate.forEach((date, close) -> out.add(new DailyClose(date, close)));
+        return new ClosingPrices(text(meta, "currency"), out);
     }
 
     private static String text(JsonNode node, String field) {
