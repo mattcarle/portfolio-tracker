@@ -3,6 +3,7 @@ import { useAuth } from './auth/AuthContext';
 import { Card } from './components/ui';
 import CashPage from './pages/CashPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
+import HoldingsPage from './pages/HoldingsPage';
 import HomePage from './pages/HomePage';
 import LoginPage from './pages/LoginPage';
 import ManagePortfolioPage from './pages/ManagePortfolioPage';
@@ -57,6 +58,7 @@ export default function App() {
       <Route path="/portfolios/:id" element={user ? <ManagePortfolioPage /> : <Navigate to="/login" replace />} />
       <Route path="/cash" element={user ? <CashPage /> : <Navigate to="/login" replace />} />
       <Route path="/trades" element={user ? <TradesPage /> : <Navigate to="/login" replace />} />
+      <Route path="/holdings" element={user ? <HoldingsPage /> : <Navigate to="/login" replace />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
