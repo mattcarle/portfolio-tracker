@@ -6,12 +6,14 @@ import org.example.portfoliotracker.securities.IdentifierType;
 import org.example.portfoliotracker.securities.Security;
 import org.example.portfoliotracker.securities.SecurityRepository;
 import org.example.portfoliotracker.securities.SecurityType;
+import org.example.portfoliotracker.securities.YahooFinanceClient;
 import org.example.portfoliotracker.user.AppUser;
 import org.example.portfoliotracker.user.AppUserRepository;
 import org.example.portfoliotracker.user.Role;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.web.server.ResponseStatusException;
@@ -30,16 +32,20 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 @SpringBootTest
 @ActiveProfiles("test")
+@Import(TestYahooConfig.class)
 public abstract class DatabaseTestSupport {
 
     @Autowired protected JdbcTemplate jdbc;
     @Autowired protected AppUserRepository users;
     @Autowired protected PortfolioRepository portfolios;
     @Autowired protected SecurityRepository securities;
+    /** A mock: Yahoo Finance is never called in tests. It answers "no data" unless a test stubs it. */
+    @Autowired protected YahooFinanceClient yahoo;
 
     @BeforeEach
     void emptyTables() {
-        for (String table : List.of("transaction", "cash_balance", "holding", "identifier", "security",
+        TestYahooConfig.quiet(yahoo);
+        for (String table : List.of("price", "transaction", "cash_balance", "holding", "identifier", "security",
                 "portfolio", "auth_token", "app_user")) {
             jdbc.update("delete from " + table);
         }

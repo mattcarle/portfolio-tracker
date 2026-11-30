@@ -11,7 +11,6 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -19,7 +18,6 @@ import static org.mockito.Mockito.when;
 /** The price service with a stand-in for Yahoo (no network); securities come from the H2 database. */
 class PriceServiceTest extends DatabaseTestSupport {
 
-    YahooFinanceClient yahoo = mock(YahooFinanceClient.class);
     PriceService prices;
 
     @BeforeEach

@@ -6,6 +6,8 @@ import org.example.portfoliotracker.holdings.HoldingLedger;
 import org.example.portfoliotracker.portfolios.PortfolioService;
 import org.example.portfoliotracker.securities.Security;
 import org.example.portfoliotracker.securities.SecurityRepository;
+import org.example.portfoliotracker.securities.SecurityTradedEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,10 +28,13 @@ public class TradeService {
     private final CashLedger cashLedger;
     private final TransactionRepository transactions;
     private final CurrencyRepository currencies;
+    private final ApplicationEventPublisher events;
 
     public TradeService(PortfolioService portfolios, SecurityRepository securities, HoldingLedger holdingLedger,
-                        CashLedger cashLedger, TransactionRepository transactions, CurrencyRepository currencies) {
+                        CashLedger cashLedger, TransactionRepository transactions, CurrencyRepository currencies,
+                        ApplicationEventPublisher events) {
         this.currencies = currencies;
+        this.events = events;
         this.portfolios = portfolios;
         this.securities = securities;
         this.holdingLedger = holdingLedger;
@@ -83,6 +88,9 @@ public class TradeService {
         PortfolioTransaction tx = transactions.saveAndFlush(new PortfolioTransaction(req.portfolioId(), date,
                 security.getId(), req.settlementDate(), type, blankToNull(req.description()),
                 quantity, req.price(), blankToNull(req.reference()), cashAmount, currency, newBalance));
+
+        // handled after this transaction commits: fills the price table from the trade date onwards
+        events.publishEvent(new SecurityTradedEvent(security.getId(), date));
 
         return new TradeDto(tx.getId(), req.portfolioId(), security.getId(), date, req.settlementDate(), quantity,
                 req.price(), blankToNull(req.description()), blankToNull(req.reference()), cashAmount, currency,
