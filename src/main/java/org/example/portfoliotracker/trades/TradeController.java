@@ -25,9 +25,10 @@ public class TradeController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Create a trade",
-            description = "Records a BUY (positive quantity) or SELL (negative quantity) transaction, creates or adjusts the holding, and moves the cash balance "
-                    + "by -(quantity x price). Rejected (400) if a sell "
-                    + "exceeds the holding or the cash balance would go negative. 404 if the portfolio is not yours.")
+            description = "Records a BUY (positive quantity) or SELL (negative quantity) transaction, updates the holding "
+                    + "history and moves the cash balance by -(quantity x price), both from the trade date onwards. The "
+                    + "date may be in the past. Rejected (400) if the holding or the cash balance would go negative on "
+                    + "any date. 404 if the portfolio is not yours.")
     public TradeDto create(Authentication auth, @Valid @RequestBody TradeRequest request) {
         return trades.create(auth.getName(), request);
     }

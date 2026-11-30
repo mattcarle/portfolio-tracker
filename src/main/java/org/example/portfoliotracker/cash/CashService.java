@@ -5,6 +5,7 @@ import org.example.portfoliotracker.currencies.CurrencyRepository;
 import org.example.portfoliotracker.portfolios.PortfolioService;
 import org.example.portfoliotracker.trades.CashBalance;
 import org.example.portfoliotracker.trades.CashBalanceRepository;
+import org.example.portfoliotracker.trades.CashLedger;
 import org.example.portfoliotracker.trades.PortfolioTransaction;
 import org.example.portfoliotracker.trades.TransactionRepository;
 import org.springframework.http.HttpStatus;
@@ -25,10 +26,12 @@ public class CashService {
     private final CashBalanceRepository cashBalances;
     private final TransactionRepository transactions;
     private final CurrencyRepository currencies;
+    private final CashLedger cashLedger;
 
     public CashService(PortfolioService portfolios, CashBalanceRepository cashBalances,
-                       TransactionRepository transactions, CurrencyRepository currencies) {
+                       TransactionRepository transactions, CurrencyRepository currencies, CashLedger cashLedger) {
         this.currencies = currencies;
+        this.cashLedger = cashLedger;
         this.portfolios = portfolios;
         this.cashBalances = cashBalances;
         this.transactions = transactions;
@@ -36,7 +39,8 @@ public class CashService {
 
     /**
      * Records a DEPOSIT (positive amount) or WITHDRAWAL (negative amount) and moves the cash balance as of the
-     * date, in the given currency (a portfolio keeps a separate balance per currency). Nothing is written if the request is rejected.
+     * date onwards, in the given currency (a portfolio keeps a separate balance history per currency). The date may
+     * be in the past. Nothing is written if the request is rejected.
      */
     public CashDto create(String username, CashRequest req) {
         portfolios.lockOwned(username, req.portfolioId());   // 404 unless it is the user's; serialises changes
@@ -63,27 +67,9 @@ public class CashService {
             throw bad("The amount is too large.");
         }
 
-        // each currency has its own balance
-        CashBalance latest = cashBalances
-                .findFirstByPortfolioIdAndCurrencyOrderByAsOfDateDesc(req.portfolioId(), currency).orElse(null);
-        if (latest != null && date.isBefore(latest.getAsOfDate())) {
-            throw bad("The date cannot be before the latest " + currency + " cash balance date ("
-                    + latest.getAsOfDate() + ").");
-        }
-        BigDecimal newBalance = (latest == null ? BigDecimal.ZERO : latest.getBalance()).add(amount);
-        if (newBalance.signum() < 0) {
-            throw bad("Insufficient " + currency + " cash: the withdrawal would leave a balance of "
-                    + newBalance.toPlainString() + ".");
-        }
-        if (newBalance.compareTo(CashBalance.MAX_AMOUNT) >= 0) {
-            throw bad("The resulting cash balance is too large.");
-        }
+        // each currency has its own balance history; rejects the movement if any balance would go negative
+        BigDecimal newBalance = cashLedger.apply(req.portfolioId(), currency, date, amount);
 
-        if (latest != null && latest.getAsOfDate().equals(date)) {
-            latest.setBalance(newBalance);
-        } else {
-            cashBalances.save(new CashBalance(req.portfolioId(), date, newBalance, currency));
-        }
         String description = req.description() == null || req.description().isBlank() ? null : req.description().trim();
         String type = amount.signum() > 0 ? PortfolioTransaction.TYPE_DEPOSIT : PortfolioTransaction.TYPE_WITHDRAWAL;
         PortfolioTransaction tx = transactions.saveAndFlush(new PortfolioTransaction(req.portfolioId(), date, null,

@@ -4,13 +4,19 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
 public interface CashBalanceRepository extends JpaRepository<CashBalance, Long> {
 
-    /** The most recent balance row for a portfolio in one currency. */
-    Optional<CashBalance> findFirstByPortfolioIdAndCurrencyOrderByAsOfDateDesc(Long portfolioId, String currency);
+    /** The balance row in force the day before a date: the latest one dated strictly earlier. */
+    Optional<CashBalance> findFirstByPortfolioIdAndCurrencyAndAsOfDateLessThanOrderByAsOfDateDesc(
+            Long portfolioId, String currency, LocalDate date);
+
+    /** The balance rows dated on or after a date, oldest first. */
+    List<CashBalance> findByPortfolioIdAndCurrencyAndAsOfDateGreaterThanEqualOrderByAsOfDateAsc(
+            Long portfolioId, String currency, LocalDate date);
 
     /** The most recent balance row for each currency a portfolio holds, by currency. */
     @Query("select b from CashBalance b where b.portfolioId = :portfolioId and b.asOfDate = "

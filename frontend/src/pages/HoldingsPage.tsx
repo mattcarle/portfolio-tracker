@@ -53,7 +53,7 @@ export default function HoldingsPage() {
       {data && data.length > 0 && (
         <label className="check">
           <input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />
-          Show closed holdings{closedCount > 0 ? ` (${closedCount})` : ''}
+          Show previous holdings (history){closedCount > 0 ? ` (${closedCount})` : ''}
         </label>
       )}
 

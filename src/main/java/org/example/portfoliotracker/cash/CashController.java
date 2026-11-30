@@ -36,8 +36,9 @@ public class CashController {
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Create a cash transaction",
             description = "A positive amount records a DEPOSIT, a negative amount a WITHDRAWAL, and the cash balance "
-                    + "in that currency moves by the amount (each currency has its own balance). Rejected (400) if a "
-                    + "withdrawal would take that balance below zero. 404 if the portfolio is not yours.")
+                    + "in that currency moves by the amount from the given date onwards (each currency has its own "
+                    + "balance history; the date may be in the past). Rejected (400) if the balance would go below "
+                    + "zero on any date. 404 if the portfolio is not yours.")
     public CashDto create(Authentication auth, @Valid @RequestBody CashRequest request) {
         return cash.create(auth.getName(), request);
     }

@@ -14,7 +14,11 @@ import org.example.portfoliotracker.securities.Security;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
-/** A quantity of a security held in a portfolio over a period; a null toDate means currently held. */
+/**
+ * A quantity of a security held in a portfolio over the period [fromDate, toDate): it counts as held on
+ * fromDate but not on toDate. A null toDate means currently held. Each change of quantity starts a new row,
+ * so the rows form the holding's history.
+ */
 @Entity
 @Table(name = "holding")
 public class Holding {
@@ -43,19 +47,12 @@ public class Holding {
         // for JPA
     }
 
-    public Holding(Long portfolioId, Security security, LocalDate fromDate, BigDecimal quantity) {
+    public Holding(Long portfolioId, Security security, LocalDate fromDate, LocalDate toDate, BigDecimal quantity) {
         this.portfolioId = portfolioId;
         this.security = security;
         this.fromDate = fromDate;
+        this.toDate = toDate;
         this.quantity = quantity;
-    }
-
-    /** Adds delta (negative to sell) to the quantity; a holding that reaches zero ends on the given date. */
-    public void adjust(BigDecimal delta, LocalDate date) {
-        this.quantity = quantity.add(delta);
-        if (quantity.signum() == 0) {
-            this.toDate = date;
-        }
     }
 
     public Long getId() { return id; }

@@ -171,10 +171,10 @@ export default function TradesPage() {
           </p>
           <ul>
             <li>
-              Cash: {money(done.result.cashAmount, done.result.currency)}; {done.result.currency} balance is now{' '}
+              Cash: {money(done.result.cashAmount, done.result.currency)}; {done.result.currency} balance at the end of {done.result.date} is{' '}
               <strong>{money(done.result.cashBalance, done.result.currency)}</strong>
             </li>
-            <li>Holding is now <strong>{num(done.result.holdingQuantity)}</strong></li>
+            <li>Holding at the end of {done.result.date} is <strong>{num(done.result.holdingQuantity)}</strong></li>
           </ul>
         </section>
       )}
