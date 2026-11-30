@@ -1,5 +1,7 @@
 package org.example.portfoliotracker.trades;
 
+import org.example.portfoliotracker.currencies.Currency;
+import org.example.portfoliotracker.currencies.CurrencyRepository;
 import org.example.portfoliotracker.holdings.HoldingLedger;
 import org.example.portfoliotracker.portfolios.PortfolioService;
 import org.example.portfoliotracker.securities.Security;
@@ -23,9 +25,11 @@ public class TradeService {
     private final HoldingLedger holdingLedger;
     private final CashLedger cashLedger;
     private final TransactionRepository transactions;
+    private final CurrencyRepository currencies;
 
     public TradeService(PortfolioService portfolios, SecurityRepository securities, HoldingLedger holdingLedger,
-                        CashLedger cashLedger, TransactionRepository transactions) {
+                        CashLedger cashLedger, TransactionRepository transactions, CurrencyRepository currencies) {
+        this.currencies = currencies;
         this.portfolios = portfolios;
         this.securities = securities;
         this.holdingLedger = holdingLedger;
@@ -36,7 +40,7 @@ public class TradeService {
     /**
      * Records a trade in one database transaction: a BUY (positive quantity) or SELL (negative) row in the
      * transaction table, the holding history updated from the trade date, and the cash balance moved by
-     * -(quantity x price) from the trade date. The trade may be dated in the past. The returned balance and
+     * -(quantity x price), rounded to the currency's minor units, from the trade date. The trade may be dated in the past. The returned balance and
      * holding quantity are as at the end of the trade date. Nothing is written if the trade is rejected.
      */
     public TradeDto create(String username, TradeRequest req) {
@@ -53,17 +57,22 @@ public class TradeService {
         if (req.settlementDate() != null && req.settlementDate().isBefore(date)) {
             throw bad("The settlement date cannot be before the trade date.");
         }
-        // positive quantity buys (cash out), negative sells (cash in)
-        BigDecimal cashAmount = quantity.multiply(req.price()).negate().setScale(4, RoundingMode.HALF_UP);
-        if (cashAmount.abs().compareTo(CashBalance.MAX_AMOUNT) >= 0) {
-            throw bad("The trade value is too large.");
-        }
 
         // --- cash: settled from the portfolio's balance in the security's currency ---
         if (security.getCurrency() == null) {
             throw bad("The security has no currency, so the cash for the trade cannot be determined.");
         }
         String currency = security.getCurrency().toUpperCase(Locale.ROOT);
+        Currency ccy = currencies.findById(currency).orElseThrow(() -> bad("Unknown currency: " + currency + "."));
+        if (ccy.isFund() || ccy.getMinorUnits() == null) {
+            throw bad(currency + " cannot be used for cash.");
+        }
+        // positive quantity buys (cash out), negative sells (cash in); rounded to the currency's minor units
+        BigDecimal cashAmount = quantity.multiply(req.price()).negate()
+                .setScale(ccy.getMinorUnits(), RoundingMode.HALF_UP);
+        if (cashAmount.abs().compareTo(CashBalance.MAX_AMOUNT) >= 0) {
+            throw bad("The trade value is too large.");
+        }
 
         // Both ledgers reject the trade (400) if a sell exceeds the holding or cash would go negative on any
         // date; the surrounding database transaction then undoes whatever was already applied.

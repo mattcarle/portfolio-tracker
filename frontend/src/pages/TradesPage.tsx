@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { api, type Portfolio, type Security, type TradeResult } from '../api';
+import { api, type Currency, type Portfolio, type Security, type TradeResult } from '../api';
 import { Card, Field, FormError } from '../components/ui';
 
 type Side = 'BUY' | 'SELL';
@@ -16,16 +16,13 @@ function num(n: number, maxDecimals = 6): string {
   return n.toLocaleString(undefined, { maximumFractionDigits: maxDecimals });
 }
 
-function money(n: number, currency: string): string {
-  return `${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4 })} ${currency}`;
-}
-
 /** Buy or sell for one portfolio, opened from its Manage Portfolio page (/portfolios/:id/trades). */
 export default function TradesPage() {
   const { id } = useParams();
   const portfolioId = Number(id);
   const [portfolio, setPortfolio] = useState<Portfolio | null>(null);
   const [securities, setSecurities] = useState<Security[] | null>(null);
+  const [currencies, setCurrencies] = useState<Currency[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [securityId, setSecurityId] = useState('');
@@ -48,6 +45,8 @@ export default function TradesPage() {
     }
     api.getPortfolio(portfolioId).then(setPortfolio).catch((e) =>
       setLoadError(e instanceof Error ? e.message : 'Could not load the portfolio.'));
+    api.listCurrencies().then(setCurrencies).catch((e) =>
+      setLoadError(e instanceof Error ? e.message : 'Could not load currencies.'));
     api.listSecurities().then(setSecurities).catch((e) =>
       setLoadError(e instanceof Error ? e.message : 'Could not load securities.'));
   }, [portfolioId]);
@@ -91,6 +90,12 @@ export default function TradesPage() {
       setBusy(false);
     }
   }
+
+  // Cash amounts are shown to the currency's minor units (2 for GBP, 0 for JPY, ...), as the server rounds them.
+  const money = (n: number, code: string) => {
+    const d = currencies.find((c) => c.code === code)?.minorUnits ?? 2;
+    return `${n.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d })} ${code}`;
+  };
 
   const ready = portfolio !== null && securities !== null;
 
