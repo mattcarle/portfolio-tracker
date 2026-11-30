@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 
 public interface PriceRepository extends JpaRepository<Price, Long> {
@@ -18,4 +19,9 @@ public interface PriceRepository extends JpaRepository<Price, Long> {
     DateRange findDateRange(@Param("securityId") Long securityId);
 
     List<Price> findBySecurityIdAndDateBetween(Long securityId, LocalDate from, LocalDate to);
+
+    /** For each of the securities, its latest price dated on or before asOf (none if it has no such price). */
+    @Query("select p from Price p where p.securityId in :securityIds and p.date = "
+            + "(select max(p2.date) from Price p2 where p2.securityId = p.securityId and p2.date <= :asOf)")
+    List<Price> findLatestOnOrBefore(@Param("securityIds") Collection<Long> securityIds, @Param("asOf") LocalDate asOf);
 }
