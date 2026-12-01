@@ -4,6 +4,8 @@ import org.example.portfoliotracker.DatabaseTestSupport;
 import org.example.portfoliotracker.securities.Price;
 import org.example.portfoliotracker.securities.PriceRepository;
 import org.example.portfoliotracker.securities.Security;
+import org.example.portfoliotracker.trades.PortfolioTransaction;
+import org.example.portfoliotracker.trades.TransactionRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,6 +20,7 @@ class HoldingServiceTest extends DatabaseTestSupport {
     @Autowired HoldingService holdingService;
     @Autowired HoldingRepository holdingRepository;
     @Autowired PriceRepository priceRepository;
+    @Autowired TransactionRepository transactionRepository;
 
     String owner = "holdings-owner";
     long pf;
@@ -44,6 +47,13 @@ class HoldingServiceTest extends DatabaseTestSupport {
 
     void price(Security security, String date, String price) {
         priceRepository.save(new Price(security.getId(), day(date), d(price)));
+    }
+
+    /** A recorded trade; a negative quantity is a sale. Only quantity, price and date matter to book value. */
+    void trade(long portfolio, Security security, String date, String quantity, String price) {
+        transactionRepository.save(new PortfolioTransaction(portfolio, day(date), security.getId(), null,
+                d(quantity).signum() > 0 ? "BUY" : "SELL", null, d(quantity), d(price), null,
+                d(quantity).multiply(d(price)).negate(), security.getCurrency(), d("0")));
     }
 
     List<HoldingDto> asOf(String date) {
@@ -178,5 +188,121 @@ class HoldingServiceTest extends DatabaseTestSupport {
         newUser("someone-else");
 
         assertRejected(() -> holdingService.list("someone-else", pf, day("2026-03-05")), 404, "not found");
+    }
+
+    @Test
+    void bookValueAndAveragePriceComeFromTheTradesUpToTheDate() {
+        trade(pf, alpha, "2026-03-03", "10", "10.00");   // 100
+        trade(pf, alpha, "2026-03-08", "5", "12.00");    // 60
+
+        HoldingDto before = asOf("2026-03-05").get(0);
+        assertThat(before.quantity()).isEqualByComparingTo("10");
+        assertThat(before.bookValue()).isEqualByComparingTo("100.00");
+        assertThat(before.averagePrice()).isEqualByComparingTo("10");
+
+        HoldingDto after = asOf("2026-03-08").get(0);     // the second trade is dated that day, so it counts
+        assertThat(after.quantity()).isEqualByComparingTo("15");
+        assertThat(after.bookValue()).isEqualByComparingTo("160.00");
+        assertThat(after.averagePrice()).isEqualByComparingTo("10.666667");   // 160 / 15
+    }
+
+    @Test
+    void aSaleRemovesCostAtTheAverageCostNotAtTheSalePrice() {
+        // the holdings are 10 until the 6th, then 6 (see below); setUp's periods are replaced
+        holdingRepository.deleteAll();
+        holding(alpha, "2026-03-03", "2026-03-06", "10");
+        holding(alpha, "2026-03-06", null, "6");
+        trade(pf, alpha, "2026-03-03", "10", "10.00");   // cost 100, average 10
+        trade(pf, alpha, "2026-03-06", "-4", "15.00");   // sold at a profit: 4 x the average cost of 10 leaves
+
+        HoldingDto h = asOf("2026-03-07").get(0);
+
+        assertThat(h.quantity()).isEqualByComparingTo("6");
+        assertThat(h.bookValue()).isEqualByComparingTo("60.00");        // not 100 - 4 x 15
+        assertThat(h.averagePrice()).isEqualByComparingTo("10");
+        assertThat(asOf("2026-03-05").get(0).bookValue()).isEqualByComparingTo("100.00");   // before the sale
+    }
+
+    @Test
+    void theAverageCostCarriesThroughSeveralBuysAndSales() {
+        holdingRepository.deleteAll();
+        holding(alpha, "2026-03-03", "2026-03-04", "10");
+        holding(alpha, "2026-03-04", "2026-03-05", "20");
+        holding(alpha, "2026-03-05", "2026-03-06", "15");
+        holding(alpha, "2026-03-06", null, "20");
+        trade(pf, alpha, "2026-03-03", "10", "10.00");   // cost 100
+        trade(pf, alpha, "2026-03-04", "10", "20.00");   // cost 300 for 20, average 15
+        trade(pf, alpha, "2026-03-05", "-5", "30.00");   // 5 x 15 removed: cost 225 for 15
+        trade(pf, alpha, "2026-03-06", "5", "25.00");    // cost 350 for 20, average 17.50
+
+        assertThat(asOf("2026-03-04").get(0).bookValue()).isEqualByComparingTo("300.00");
+        assertThat(asOf("2026-03-05").get(0).bookValue()).isEqualByComparingTo("225.00");
+        HoldingDto last = asOf("2026-03-06").get(0);
+        assertThat(last.bookValue()).isEqualByComparingTo("350.00");
+        assertThat(last.averagePrice()).isEqualByComparingTo("17.5");
+    }
+
+    @Test
+    void onlyThisPortfoliosTradesInThisSecurityCount() {
+        Security beta = newSecurity("Beta", "GBP");
+        holding(beta, "2026-03-01", null, "2");
+        long otherPortfolio = newPortfolio(newUser("other-owner"));
+
+        trade(pf, alpha, "2026-03-03", "10", "10.00");
+        trade(pf, beta, "2026-03-01", "2", "50.00");
+        trade(otherPortfolio, alpha, "2026-03-03", "99", "1.00");   // someone else's trade in the same security
+
+        List<HoldingDto> result = asOf("2026-03-05");
+
+        assertThat(result).extracting(HoldingDto::securityName).containsExactly("Alpha", "Beta");
+        assertThat(result.get(0).bookValue()).isEqualByComparingTo("100.00");
+        assertThat(result.get(1).bookValue()).isEqualByComparingTo("100.00");
+        assertThat(result.get(1).averagePrice()).isEqualByComparingTo("50");
+    }
+
+    @Test
+    void aHoldingWithNoTradesHasNoBookValue() {
+        HoldingDto h = asOf("2026-03-05").get(0);   // setUp created the holding without any trade
+
+        assertThat(h.marketValue()).isNotNull();
+        assertThat(h.bookValue()).isNull();
+        assertThat(h.averagePrice()).isNull();
+    }
+
+    @Test
+    void tradesAfterTheDateAreIgnored() {
+        trade(pf, alpha, "2026-03-03", "10", "10.00");
+        trade(pf, alpha, "2026-03-09", "5", "20.00");
+
+        assertThat(asOf("2026-03-05").get(0).bookValue()).isEqualByComparingTo("100.00");
+    }
+
+    @Test
+    void bookValueIsRoundedToTheCurrencysMinorUnits() {
+        Security yen = newSecurity("Yen Corp", "JPY");
+        holding(yen, "2026-03-01", null, "3");
+        trade(pf, yen, "2026-03-01", "3", "33.5");   // 100.5 -> 101; average 100.5 / 3 = 33.5
+        Security pounds = newSecurity("Pounds", "GBP");
+        holding(pounds, "2026-03-01", null, "1.5");
+        trade(pf, pounds, "2026-03-01", "1.5", "1.005");   // 1.5075 -> 1.51
+
+        List<HoldingDto> result = asOf("2026-03-02");
+
+        HoldingDto jpy = result.stream().filter(h -> h.securityName().equals("Yen Corp")).findFirst().orElseThrow();
+        assertThat(jpy.bookValue().toPlainString()).isEqualTo("101");
+        assertThat(jpy.averagePrice()).isEqualByComparingTo("33.5");
+        HoldingDto gbp = result.stream().filter(h -> h.securityName().equals("Pounds")).findFirst().orElseThrow();
+        assertThat(gbp.bookValue().toPlainString()).isEqualTo("1.51");
+        assertThat(gbp.averagePrice()).isEqualByComparingTo("1.005");
+    }
+
+    @Test
+    void withoutADateThereIsNoBookValue() {
+        trade(pf, alpha, "2026-03-03", "10", "10.00");
+
+        assertThat(holdingService.list(owner, pf, null)).allSatisfy(h -> {
+            assertThat(h.bookValue()).isNull();
+            assertThat(h.averagePrice()).isNull();
+        });
     }
 }

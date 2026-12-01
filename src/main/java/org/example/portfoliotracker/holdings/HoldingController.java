@@ -31,7 +31,11 @@ public class HoldingController {
                     + "with no valuation. With asOfDate (yyyy-mm-dd): only the holdings in force on that date, each "
                     + "with marketValue = quantity x the latest closing price on or before that date, in the "
                     + "security's currency (price and priceDate show which price was used; all three are null if the "
-                    + "price table has none). 404 if the portfolio is not yours.")
+                    + "price table has none). bookValue is the cost of the quantity still held, by the average cost "
+                    + "method: the portfolio BUY and SELL trades in the security up to asOfDate are replayed, a buy "
+                    + "adding quantity x price and a sale removing the units sold at the average cost at the time. "
+                    + "averagePrice is bookValue / quantity. Both are null if there are no such trades. 404 if the "
+                    + "portfolio is not yours.")
     public List<HoldingDto> list(Authentication auth, @PathVariable long portfolioId,
                                  @RequestParam(required = false)
                                  @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate asOfDate) {

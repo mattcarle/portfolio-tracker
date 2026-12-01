@@ -12,6 +12,21 @@ import java.util.List;
 
 public interface TransactionRepository extends JpaRepository<PortfolioTransaction, Long> {
 
+    /** One trade: a positive quantity bought, a negative quantity sold, at the given price. */
+    record TradeLine(Long securityId, BigDecimal quantity, BigDecimal price) {
+    }
+
+    /**
+     * The portfolio trades (BUY and SELL) in the given securities dated on or before asOf, grouped by security
+     * and in the order they happened (by date, then by when they were recorded).
+     */
+    @Query("select new org.example.portfoliotracker.trades.TransactionRepository$TradeLine("
+            + "t.securityId, t.quantity, t.price) from PortfolioTransaction t "
+            + "where t.portfolioId = :portfolioId and t.securityId in :securityIds "
+            + "and t.type in ('BUY', 'SELL') and t.date <= :asOf order by t.securityId, t.date, t.id")
+    List<TradeLine> findTrades(@Param("portfolioId") Long portfolioId,
+                                 @Param("securityIds") Collection<Long> securityIds, @Param("asOf") LocalDate asOf);
+
     /** The 100 most recent transactions of the given types in a portfolio, newest first. */
     List<PortfolioTransaction> findTop100ByPortfolioIdAndTypeInOrderByDateDescIdDesc(
             Long portfolioId, Collection<String> types);
