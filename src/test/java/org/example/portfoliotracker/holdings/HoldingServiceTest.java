@@ -74,6 +74,27 @@ class HoldingServiceTest extends DatabaseTestSupport {
     }
 
     @Test
+    void dayGainIsTheChangeSinceTheEarlierPrice() {
+        // on the 7th the latest price is the 5th (11.00) and the one before it the 3rd (10.00): 10 x (11 - 10)
+        HoldingDto h = asOf("2026-03-07").get(0);
+        assertThat(h.previousPrice()).isEqualByComparingTo("10.00");
+        assertThat(h.dayGain()).isEqualByComparingTo("10.00");
+
+        // on the 10th: 15 held, price 12.50 against 11.00 on the 5th
+        HoldingDto later = asOf("2026-03-10").get(0);
+        assertThat(later.previousPrice()).isEqualByComparingTo("11.00");
+        assertThat(later.dayGain()).isEqualByComparingTo("22.50");
+    }
+
+    @Test
+    void dayGainIsEmptyWithOnlyOnePrice() {
+        HoldingDto h = asOf("2026-03-03").get(0);   // the 3rd is the first price
+        assertThat(h.price()).isEqualByComparingTo("10.00");
+        assertThat(h.previousPrice()).isNull();
+        assertThat(h.dayGain()).isNull();
+    }
+
+    @Test
     void usesTheMostRecentPriceBeforeTheDateWhenThereIsNoneOnIt() {
         HoldingDto h = asOf("2026-03-07").get(0);   // no price on the 7th: the 5th is the latest before it
 

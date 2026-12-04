@@ -3,9 +3,32 @@
   :root { --bg:#10151b; --card:#19212a; --text:#e6edf3; --muted:#9aa7b4; --accent:#58a6ff; --err:#ff8a80; --ok:#56d364; --line:#2b3641; }
 }
 * { box-sizing: border-box; }
-body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
-       background:var(--bg); color:var(--text); font:16px/1.5 system-ui, sans-serif; padding:16px; }
-#root { width:100%; display:flex; justify-content:center; }
+body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui, sans-serif; }
+/* pages without the navigation bar: one card in the middle of the screen */
+.centered { min-height:100vh; padding:16px; display:flex; align-items:center; justify-content:center; }
+/* logged-in pages: navigation bar on top, the page beneath */
+.app { min-height:100vh; display:flex; flex-direction:column; }
+.navbar { background:var(--card); border-bottom:1px solid var(--line); box-shadow:0 1px 4px rgba(0,0,0,.08); }
+.navbar nav { max-width:1100px; margin:0 auto; padding:0 16px; display:flex; flex-wrap:wrap; align-items:stretch; gap:4px; }
+.navbar .brand { font-weight:700; padding:12px 16px 12px 0; }
+.navbar a, .navbar .nav-logout { padding:12px 14px; color:var(--text); text-decoration:none; font:inherit;
+                                 border:0; border-bottom:3px solid transparent; background:none; cursor:pointer; }
+.navbar a:hover, .navbar .nav-logout:hover, .navbar a:focus-visible, .navbar .nav-logout:focus-visible { color:var(--accent); }
+.navbar a.active { color:var(--accent); border-bottom-color:var(--accent); font-weight:600; }
+.navbar .nav-logout { margin-left:auto; }
+.app-main { flex:1; padding:16px; display:flex; justify-content:center; align-items:flex-start; }
+.page { width:100%; max-width:1100px; }
+.page h1 { margin-bottom:16px; }
+.toolbar { display:flex; flex-wrap:wrap; gap:8px 32px; align-items:flex-end; }
+.toolbar label { margin:0 0 4px; }
+.toolbar select, .toolbar input { width:auto; min-width:12rem; }
+.toolbar .inline { display:flex; align-items:center; gap:12px; }
+.table-scroll { overflow-x:auto; }
+.nowrap { white-space:nowrap; }
+.gain { color:var(--ok); }
+.loss { color:var(--err); }
+table.holdings { background:var(--card); }
+table.holdings tfoot th, table.holdings tfoot td { font-weight:700; border-top:2px solid var(--line); border-bottom:0; }
 .card { background:var(--card); width:100%; max-width:420px; padding:32px; border-radius:12px;
         box-shadow:0 2px 12px rgba(0,0,0,.12); }
 .card.wide { max-width:760px; }
@@ -53,5 +76,3 @@ th.num, td.num { text-align:right; }
 a.link-btn { display:inline; width:auto; }
 input[readonly] { opacity:.75; cursor:default; }
 h3 { font-size:1rem; margin:18px 0 6px; }
-.subportfolio { margin-left:14px; padding-left:14px; border-left:1px solid var(--line); }
-table.totals { margin:6px 0 8px; background:rgba(127,127,127,.08); }

@@ -34,7 +34,7 @@ public class HoldingController {
                     + "price table has none). bookValue is the cost of the quantity still held, by the average cost "
                     + "method: the portfolio BUY and SELL trades in the security up to asOfDate are replayed, a buy "
                     + "adding quantity x price and a sale removing the units sold at the average cost at the time. "
-                    + "averagePrice is bookValue / quantity. Both are null if there are no such trades. 404 if the "
+                    + "averagePrice is bookValue / quantity. Both are null if there are no such trades. previousPrice is the price before the one used, and dayGain = quantity x (price - previousPrice); both are null if there is no earlier price. 404 if the "
                     + "portfolio is not yours.")
     public List<HoldingDto> list(Authentication auth, @PathVariable long portfolioId,
                                  @RequestParam(required = false)

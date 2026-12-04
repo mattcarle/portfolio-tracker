@@ -97,7 +97,7 @@ export default function ManagePortfolioPage() {
         </section>
       )}
 
-      <Link className="btn secondary" to="/portfolios">Back to portfolios</Link>
+      <Link className="btn secondary" to="/portfolios/manage">Back to portfolios</Link>
     </Card>
   );
 }

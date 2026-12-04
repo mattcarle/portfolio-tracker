@@ -17,18 +17,23 @@ import java.time.LocalDate;
  * are replayed, a buy adding quantity x price and a sale removing the units sold at the average cost per unit at the
  * time. {@code averagePrice} is bookValue / quantity. Both are null if there are no such trades or no date was
  * asked for.
+ * <p>{@code previousPrice} is the price before {@code price} (the latest one dated before {@code priceDate}), and
+ * {@code dayGain} the change in the holding's value since then: quantity x (price - previousPrice). Both are null if
+ * there is no such earlier price. It assumes the quantity held did not change in between.
  */
 public record HoldingDto(Long id, Long securityId, String securityName, String symbol, String currency,
                          LocalDate fromDate, LocalDate toDate, BigDecimal quantity,
                          BigDecimal price, LocalDate priceDate, BigDecimal marketValue,
-                         BigDecimal bookValue, BigDecimal averagePrice) {
+                         BigDecimal bookValue, BigDecimal averagePrice,
+                         BigDecimal previousPrice, BigDecimal dayGain) {
 
     /**
      * @param price         the price to value the holding at, or null
+     * @param previous      the price before {@code price}, or null
      * @param cost          the cost of the quantity held (average cost method, unrounded), or null
      * @param valueDecimals decimal places for the values (the currency's minor units), or null for 4
      */
-    static HoldingDto from(Holding h, Price price, BigDecimal cost, Integer valueDecimals) {
+    static HoldingDto from(Holding h, Price price, Price previous, BigDecimal cost, Integer valueDecimals) {
         int decimals = valueDecimals == null ? 4 : valueDecimals;
         Security s = h.getSecurity();
         BigDecimal marketValue = price == null ? null
@@ -37,9 +42,12 @@ public record HoldingDto(Long id, Long securityId, String securityName, String s
         BigDecimal bookValue = cost == null ? null : cost.setScale(decimals, RoundingMode.HALF_UP);
         BigDecimal averagePrice = cost == null || h.getQuantity().signum() == 0 ? null
                 : cost.divide(h.getQuantity(), 6, RoundingMode.HALF_UP);
+        BigDecimal dayGain = price == null || previous == null ? null
+                : h.getQuantity().multiply(price.getPrice().subtract(previous.getPrice()))
+                        .setScale(decimals, RoundingMode.HALF_UP);
         return new HoldingDto(h.getId(), s.getId(), s.getName(), s.identifier(IdentifierType.TICKER), s.getCurrency(),
                 h.getFromDate(), h.getToDate(), h.getQuantity(),
                 price == null ? null : price.getPrice(), price == null ? null : price.getDate(), marketValue,
-                bookValue, averagePrice);
+                bookValue, averagePrice, previous == null ? null : previous.getPrice(), dayGain);
     }
 }

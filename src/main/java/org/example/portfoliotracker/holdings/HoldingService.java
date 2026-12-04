@@ -48,7 +48,7 @@ public class HoldingService {
         portfolios.get(username, portfolioId);   // 404 unless it belongs to the user
         List<Holding> rows = holdings.findByPortfolioIdOrderBySecurityNameAscFromDateAsc(portfolioId);
         if (asOfDate == null) {
-            return rows.stream().map(h -> HoldingDto.from(h, null, null, null)).toList();
+            return rows.stream().map(h -> HoldingDto.from(h, null, null, null, null)).toList();
         }
 
         List<Holding> inForce = rows.stream()
@@ -57,6 +57,10 @@ public class HoldingService {
         Set<Long> securityIds = inForce.stream().map(h -> h.getSecurity().getId()).collect(Collectors.toSet());
         Map<Long, Price> priceBySecurity = securityIds.isEmpty() ? Map.of()
                 : prices.findLatestOnOrBefore(securityIds, asOfDate).stream()
+                        .collect(Collectors.toMap(Price::getSecurityId, p -> p));
+
+        Map<Long, Price> previousBySecurity = securityIds.isEmpty() ? Map.of()
+                : prices.findPreviousBefore(securityIds, asOfDate).stream()
                         .collect(Collectors.toMap(Price::getSecurityId, p -> p));
 
         // book value: the cost of what is still held, by the average cost method over the trades up to the date
@@ -73,6 +77,7 @@ public class HoldingService {
 
         return inForce.stream()
                 .map(h -> HoldingDto.from(h, priceBySecurity.get(h.getSecurity().getId()),
+                        previousBySecurity.get(h.getSecurity().getId()),
                         bookValues.get(h.getSecurity().getId()), decimals.get(h.getSecurity().getCurrency())))
                 .toList();
     }

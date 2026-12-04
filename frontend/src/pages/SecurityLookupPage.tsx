@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
 import { api, type Security, type SecurityResult } from '../api';
 import { Card, Field, FormError, SubmitButton } from '../components/ui';
 
@@ -115,8 +114,6 @@ export default function SecurityLookupPage() {
             </tbody>
           </table>
         )}
-
-        <Link className="btn secondary" to="/home">Back</Link>
       </Card>
 
       <Card title="Watchlist" subtitle="Securities you are tracking." wide as="section">

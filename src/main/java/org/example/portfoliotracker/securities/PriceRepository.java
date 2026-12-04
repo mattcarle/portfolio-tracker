@@ -24,4 +24,13 @@ public interface PriceRepository extends JpaRepository<Price, Long> {
     @Query("select p from Price p where p.securityId in :securityIds and p.date = "
             + "(select max(p2.date) from Price p2 where p2.securityId = p.securityId and p2.date <= :asOf)")
     List<Price> findLatestOnOrBefore(@Param("securityIds") Collection<Long> securityIds, @Param("asOf") LocalDate asOf);
+
+    /**
+     * For each of the securities, the price before its latest one on or before asOf: the latest price dated strictly
+     * before the date of that latest price (none if it has fewer than two such prices).
+     */
+    @Query("select p from Price p where p.securityId in :securityIds and p.date = "
+            + "(select max(p2.date) from Price p2 where p2.securityId = p.securityId and p2.date < "
+            + "(select max(p3.date) from Price p3 where p3.securityId = p.securityId and p3.date <= :asOf))")
+    List<Price> findPreviousBefore(@Param("securityIds") Collection<Long> securityIds, @Param("asOf") LocalDate asOf);
 }

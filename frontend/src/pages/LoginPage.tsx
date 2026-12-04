@@ -19,7 +19,7 @@ export default function LoginPage() {
     setBusy(true);
     try {
       await login(username.trim(), password);
-      // On success AuthContext now has a user, and the router redirects to /home.
+      // On success AuthContext now has a user, and the router redirects to /portfolios.
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Something went wrong. Please try again.');
       setBusy(false);

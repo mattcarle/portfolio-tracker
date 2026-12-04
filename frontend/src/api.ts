@@ -89,6 +89,10 @@ export interface Holding {
   /** cost of the quantity held by the average cost method; null if there are no trades */
   bookValue: number | null;
   averagePrice: number | null;
+  /** the price before `price` (the latest one dated before priceDate); null if there is none */
+  previousPrice: number | null;
+  /** quantity x (price - previousPrice); null if there is no previous price */
+  dayGain: number | null;
 }
 
 export interface CashInput {
