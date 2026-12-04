@@ -80,6 +80,15 @@ export interface Holding {
   fromDate: string; // ISO date
   toDate: string | null; // null = currently held
   quantity: number;
+  // the fields below are only filled in when the list is requested with an asOfDate
+  /** latest closing price on or before the date, in the security's currency */
+  price: number | null;
+  priceDate: string | null;
+  /** quantity x price; null if the security has no price on or before the date */
+  marketValue: number | null;
+  /** cost of the quantity held by the average cost method; null if there are no trades */
+  bookValue: number | null;
+  averagePrice: number | null;
 }
 
 export interface CashInput {
@@ -230,7 +239,9 @@ export const api = {
   deleteSecurity: (id: number) => request<void>('DELETE', `${API}/securities/${id}`),
   listPortfolios: () => request<Portfolio[]>('GET', `${API}/portfolios`),
   getPortfolio: (id: number) => request<Portfolio>('GET', `${API}/portfolios/${id}`),
-  listHoldings: (portfolioId: number) => request<Holding[]>('GET', `${API}/portfolios/${portfolioId}/holdings`),
+  /** Without asOfDate: every holding period, unvalued. With it: the holdings in force on that date, valued. */
+  listHoldings: (portfolioId: number, asOfDate?: string) =>
+    request<Holding[]>('GET', `${API}/portfolios/${portfolioId}/holdings${asOfDate ? `?asOfDate=${asOfDate}` : ''}`),
   listCurrencies: () => request<Currency[]>('GET', `${API}/currencies`),
   getCash: (portfolioId: number) => request<CashSummary>('GET', `${API}/cash?portfolioId=${portfolioId}`),
   createTrade: (input: TradeInput) => request<TradeResult>('POST', `${API}/trades`, { json: input }),

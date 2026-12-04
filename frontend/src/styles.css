@@ -52,3 +52,6 @@ label.check input { width:auto; }
 th.num, td.num { text-align:right; }
 a.link-btn { display:inline; width:auto; }
 input[readonly] { opacity:.75; cursor:default; }
+h3 { font-size:1rem; margin:18px 0 6px; }
+.subportfolio { margin-left:14px; padding-left:14px; border-left:1px solid var(--line); }
+table.totals { margin:6px 0 8px; background:rgba(127,127,127,.08); }
