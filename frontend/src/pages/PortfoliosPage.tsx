@@ -10,6 +10,21 @@ function today(): string {
   return new Date().toLocaleDateString('sv-SE');
 }
 
+/** The date (yyyy-mm-dd) a number of days before or after the given one. */
+function addDays(date: string, days: number): string {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(y, m - 1, d + days).toLocaleDateString('sv-SE');
+}
+
+function Chevron({ direction }: { direction: 'left' | 'right' }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
+         strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={direction === 'left' ? 'M15 18l-6-6 6-6' : 'M9 18l6-6-6-6'} />
+    </svg>
+  );
+}
+
 // ---- portfolios -------------------------------------------------------------------------------------------------
 
 interface Entry {
@@ -285,12 +300,28 @@ export default function PortfoliosPage() {
                   </option>
                 ))}
               </select>
-              <Link to="/portfolios/manage">Manage</Link>
+              <Link to="/portfolios/manage" className="icon-link" title="Manage Portfolios" aria-label="Manage Portfolios">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+                     strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 20h9" />
+                  <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+                </svg>
+              </Link>
             </div>
           </div>
           <div className="field">
             <label htmlFor="as-of">As of</label>
-            <input id="as-of" type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} />
+            <div className="inline">
+              <input id="as-of" type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} />
+              <button type="button" className="icon-btn" title="Previous Day" aria-label="Previous Day"
+                      disabled={!asOf} onClick={() => setAsOf(addDays(asOf, -1))}>
+                <Chevron direction="left" />
+              </button>
+              <button type="button" className="icon-btn" title="Next Day" aria-label="Next Day"
+                      disabled={!asOf || asOf >= today()} onClick={() => setAsOf(addDays(asOf, 1))}>
+                <Chevron direction="right" />
+              </button>
+            </div>
           </div>
         </div>
       )}

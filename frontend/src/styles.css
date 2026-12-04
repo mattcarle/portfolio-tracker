@@ -76,3 +76,6 @@ th.num, td.num { text-align:right; }
 a.link-btn { display:inline; width:auto; }
 input[readonly] { opacity:.75; cursor:default; }
 h3 { font-size:1rem; margin:18px 0 6px; }
+.icon-link { display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; border-radius:6px; color:var(--accent); }
+.icon-link:hover, .icon-link:focus-visible { background:var(--accent); color:#fff; }
+.icon-btn { display:inline-flex; align-items:center; justify-content:center; }
