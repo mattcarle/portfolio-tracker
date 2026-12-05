@@ -234,7 +234,7 @@ export default function ManagePortfoliosPage() {
         </p>
       </ConfirmDialog>
 
-      <Link className="btn secondary" to="/portfolios">Back</Link>
+      {!form && <Link className="btn secondary" to="/portfolios">Back</Link>}
     </Card>
   );
 }
