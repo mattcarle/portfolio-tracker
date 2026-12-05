@@ -108,3 +108,10 @@ databaseChangeLog:
       changes:
         - sqlFile:
             path: db/changelog/011-security-price-divisor.sql
+
+  - changeSet:
+      id: 012-portfolio-description
+      author: portfolio-tracker
+      changes:
+        - sqlFile:
+            path: db/changelog/012-portfolio-description.sql

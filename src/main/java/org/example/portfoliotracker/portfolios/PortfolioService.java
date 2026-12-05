@@ -45,7 +45,7 @@ public class PortfolioService {
     public PortfolioDto create(String username, PortfolioRequest req) {
         long userId = userId(username);
         requireOwnParent(userId, req.parentId());
-        Portfolio p = new Portfolio(userId, req.parentId(), req.name().trim(), providerName(req), active(req));
+        Portfolio p = new Portfolio(userId, req.parentId(), req.name().trim(), description(req), active(req));
         return PortfolioDto.from(portfolios.save(p));
     }
 
@@ -57,7 +57,7 @@ public class PortfolioService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "A portfolio cannot be moved under itself or one of its own sub-portfolios.");
         }
-        p.update(req.parentId(), req.name().trim(), providerName(req), active(req));
+        p.update(req.parentId(), req.name().trim(), description(req), active(req));
         return PortfolioDto.from(p);
     }
 
@@ -99,8 +99,8 @@ public class PortfolioService {
         return false;
     }
 
-    private static String providerName(PortfolioRequest req) {
-        return req.providerName() == null || req.providerName().isBlank() ? null : req.providerName().trim();
+    private static String description(PortfolioRequest req) {
+        return req.description() == null || req.description().isBlank() ? null : req.description().trim();
     }
 
     private static boolean active(PortfolioRequest req) {

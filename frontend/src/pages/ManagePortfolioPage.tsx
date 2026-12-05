@@ -35,7 +35,7 @@ export default function ManagePortfolioPage() {
 
   return (
     <Card title={portfolio?.name ?? 'Manage Portfolio'}
-          subtitle={portfolio?.providerName ?? undefined} wide>
+          subtitle={portfolio?.description ?? undefined} wide>
       <FormError message={error} />
       {!error && holdings === null && <p className="muted">Loading…</p>}
 

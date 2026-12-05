@@ -24,8 +24,8 @@ public class Portfolio {
     @Column(nullable = false)
     private String name;
 
-    @Column(name = "provider_name")
-    private String providerName;
+    @Column(name = "description")
+    private String description;
 
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
@@ -34,15 +34,15 @@ public class Portfolio {
         // for JPA
     }
 
-    public Portfolio(Long userId, Long parentId, String name, String providerName, boolean active) {
+    public Portfolio(Long userId, Long parentId, String name, String description, boolean active) {
         this.userId = userId;
-        update(parentId, name, providerName, active);
+        update(parentId, name, description, active);
     }
 
-    public void update(Long parentId, String name, String providerName, boolean active) {
+    public void update(Long parentId, String name, String description, boolean active) {
         this.parentId = parentId;
         this.name = name;
-        this.providerName = providerName;
+        this.description = description;
         this.active = active;
     }
 
@@ -50,6 +50,6 @@ public class Portfolio {
     public Long getParentId() { return parentId; }
     public Long getUserId() { return userId; }
     public String getName() { return name; }
-    public String getProviderName() { return providerName; }
+    public String getDescription() { return description; }
     public boolean isActive() { return active; }
 }

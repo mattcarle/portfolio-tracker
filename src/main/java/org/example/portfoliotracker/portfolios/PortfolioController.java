@@ -49,7 +49,7 @@ public class PortfolioController {
     }
 
     @PutMapping("/{id}")
-    @Operation(summary = "Update a portfolio", description = "Replaces name, provider, parent and active flag.")
+    @Operation(summary = "Update a portfolio", description = "Replaces name, description, parent and active flag.")
     public PortfolioDto update(Authentication auth, @PathVariable long id, @Valid @RequestBody PortfolioRequest request) {
         return portfolios.update(auth.getName(), id, request);
     }

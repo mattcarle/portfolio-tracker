@@ -65,7 +65,7 @@ export interface Portfolio {
   id: number;
   parentId: number | null;
   name: string;
-  providerName: string | null;
+  description: string | null;
   active: boolean;
 }
 

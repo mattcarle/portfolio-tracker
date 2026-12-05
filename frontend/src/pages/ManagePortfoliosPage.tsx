@@ -31,7 +31,7 @@ function subtreeIds(node: TreeNode): Set<number> {
 interface FormState {
   editing: Portfolio | null;
   name: string;
-  providerName: string;
+  description: string;
   parentId: string; // '' = top level
   active: boolean;
 }
@@ -72,7 +72,7 @@ export default function ManagePortfoliosPage() {
   function openAdd(parentId: number | null) {
     setFormError(null);
     setConfirmDelete(null);
-    setForm({ editing: null, name: '', providerName: '', parentId: parentId === null ? '' : String(parentId), active: true });
+    setForm({ editing: null, name: '', description: '', parentId: parentId === null ? '' : String(parentId), active: true });
   }
 
   function openEdit(p: Portfolio) {
@@ -81,7 +81,7 @@ export default function ManagePortfoliosPage() {
     setForm({
       editing: p,
       name: p.name,
-      providerName: p.providerName ?? '',
+      description: p.description ?? '',
       parentId: p.parentId === null ? '' : String(p.parentId),
       active: p.active,
     });
@@ -97,7 +97,7 @@ export default function ManagePortfoliosPage() {
     }
     const input = {
       name,
-      providerName: form.providerName.trim() || null,
+      description: form.description.trim() || null,
       parentId: form.parentId === '' ? null : Number(form.parentId),
       active: form.active,
     };
@@ -152,7 +152,7 @@ export default function ManagePortfoliosPage() {
             <div className="tree-row">
               <span className="tree-name">
                 <strong>{p.name}</strong>
-                {p.providerName && <span className="muted"> — {p.providerName}</span>}
+                {p.description && <span className="muted"> — {p.description}</span>}
                 {!p.active && <span className="badge">Inactive</span>}
               </span>
               <span className="tree-actions">
@@ -196,8 +196,8 @@ export default function ManagePortfoliosPage() {
           <h2>{formHeading}</h2>
           <Field label="Name" id="p-name" value={form.name} maxLength={200} autoFocus
                  onChange={(v) => setForm({ ...form, name: v })} />
-          <Field label="Provider (optional)" id="p-provider" value={form.providerName} maxLength={200}
-                 onChange={(v) => setForm({ ...form, providerName: v })} />
+          <Field label="Description (optional)" id="p-description" value={form.description} maxLength={200}
+                 onChange={(v) => setForm({ ...form, description: v })} />
           {/* when adding, the parent was chosen by the button clicked and is shown in the heading */}
           {form.editing && (
             <>
