@@ -121,6 +121,12 @@ export interface CashSummary {
   transactions: CashTransaction[];
 }
 
+export interface SuggestedPrice {
+  date: string;
+  price: number;
+  source: 'DATABASE' | 'MARKET';
+}
+
 export interface TransactionUpdate {
   date: string;
   settlementDate: string | null;
@@ -292,6 +298,9 @@ export const api = {
   /** The cash balance in each currency in force on the date (the latest if omitted). */
   getCashBalances: (portfolioId: number, asOfDate?: string) =>
     request<CashSummary>('GET', `${API}/cash?portfolioId=${portfolioId}${asOfDate ? `&asOfDate=${asOfDate}` : ''}`),
+  /** A price for a trade: the latest close on or before the date, from the price table or else the market. */
+  getSuggestedPrice: (securityId: number, date?: string) =>
+    request<SuggestedPrice>('GET', `${API}/securities/${securityId}/suggested-price${date ? `?date=${date}` : ''}`),
   /** Trade: quantity (negative to sell) and price; cash: amount (negative to withdraw) and currency. */
   updateTransaction: (portfolioId: number, id: number, input: TransactionUpdate) =>
     request<TransactionItem>('PUT', `${API}/portfolios/${portfolioId}/transactions/${id}`, { json: input }),

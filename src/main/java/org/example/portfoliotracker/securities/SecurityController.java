@@ -29,11 +29,14 @@ public class SecurityController {
     private final SecurityLookupService lookup;
     private final SecurityService securities;
     private final PriceService prices;
+    private final SuggestedPriceService suggestedPrices;
 
-    public SecurityController(SecurityLookupService lookup, SecurityService securities, PriceService prices) {
+    public SecurityController(SecurityLookupService lookup, SecurityService securities, PriceService prices,
+                              SuggestedPriceService suggestedPrices) {
         this.lookup = lookup;
         this.securities = securities;
         this.prices = prices;
+        this.suggestedPrices = suggestedPrices;
     }
 
     @GetMapping("/search")
@@ -94,6 +97,19 @@ public class SecurityController {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                     "The market data provider is unavailable. Please try again.");
         }
+    }
+
+    @GetMapping("/{id}/suggested-price")
+    @Operation(summary = "Suggest a price for a trade",
+            description = "The latest closing price on or before the date (default today), in the security's "
+                    + "currency: from the price table if it has one for that date, otherwise fetched from Yahoo "
+                    + "Finance (nothing is stored), otherwise the table's latest earlier price. 404 if there is none.")
+    public SuggestedPriceDto suggestedPrice(
+            @PathVariable long id,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        securities.get(id);   // 404 if there is no such security
+        return suggestedPrices.suggest(id, date == null ? LocalDate.now() : date)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No price available."));
     }
 
     @PostMapping

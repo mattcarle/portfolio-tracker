@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { api, type Currency, type Security, type TransactionItem, type TransactionList, type TransactionType } from '../api';
+import { api, type Currency, type Security, type SuggestedPrice, type TransactionItem, type TransactionList, type TransactionType } from '../api';
 import { localeDate } from '../dates';
 import { BinIcon, PencilIcon } from '../components/icons';
 import { ConfirmDialog, FormError } from '../components/ui';
@@ -44,6 +44,9 @@ export default function TransactionsPage() {
   const [securityId, setSecurityId] = useState('');
   const [quantity, setQuantity] = useState('');
   const [price, setPrice] = useState('');
+  /** true once the user has typed a price, which is then never replaced by a suggested one */
+  const [priceTyped, setPriceTyped] = useState(false);
+  const [suggestion, setSuggestion] = useState<SuggestedPrice | null>(null);
   const [cashCurrency, setCashCurrency] = useState('');
   const [amountText, setAmountText] = useState('');
   const [reference, setReference] = useState('');
@@ -91,6 +94,21 @@ export default function TransactionsPage() {
   }, [portfolioId, listCurrency, reload]);
 
   const trade = isTrade(type);
+
+  // a new trade: suggest the price of the chosen security on the date, unless the user has typed one
+  useEffect(() => {
+    setSuggestion(null);
+    if (editing || !trade || !securityId || !date) return;
+    let stale = false;
+    api.getSuggestedPrice(Number(securityId), date)
+      .then((s) => {
+        if (stale) return;
+        setSuggestion(s);
+        if (!priceTyped) setPrice(String(s.price));
+      })
+      .catch(() => { /* no suggestion: the price is entered by hand */ });
+    return () => { stale = true; };
+  }, [editing, trade, securityId, date, priceTyped]);
   const security = trade ? securities?.find((s) => String(s.id) === securityId) ?? null : null;
   // a deposit or withdrawal is in the chosen currency, by default the one being listed
   const depositCurrency = cashCurrency || list?.currency || '';
@@ -128,6 +146,7 @@ export default function TransactionsPage() {
   function clearForm() {
     setQuantity('');
     setPrice('');
+    setPriceTyped(false);
     setAmountText('');
     setReference('');
     setSettlementDate('');
@@ -142,6 +161,7 @@ export default function TransactionsPage() {
     setSecurityId(t.securityId === null ? '' : String(t.securityId));
     setQuantity(t.quantity === null ? '' : String(Math.abs(t.quantity)));
     setPrice(t.price === null ? '' : String(t.price));
+    setPriceTyped(true);
     setCashCurrency(t.currency);
     setAmountText(String(Math.abs(t.amount)));
     setReference(t.reference ?? '');
@@ -279,7 +299,11 @@ export default function TransactionsPage() {
                 <div className="field">
                   <label htmlFor="tx-security">Security</label>
                   <select id="tx-security" value={securityId} disabled={editing !== null}
-                          onChange={(e) => setSecurityId(e.target.value)}>
+                          onChange={(e) => {
+                            setSecurityId(e.target.value);
+                            setPriceTyped(false);
+                            setPrice('');
+                          }}>
                     <option value="">Choose a security…</option>
                     {securities.filter((s) => s.active || String(s.id) === securityId).map((s) => (
                       <option key={s.id} value={s.id}>
@@ -300,8 +324,9 @@ export default function TransactionsPage() {
 
                 <div className="field">
                   <label htmlFor="tx-price">Price</label>
-                  <input id="tx-price" value={price} inputMode="decimal" maxLength={21} placeholder="0.00"
-                         onChange={(e) => setPrice(e.target.value)} />
+                  <input id="tx-price" value={price}
+                         title={suggestion && !priceTyped && !editing ? `Indicative price on ${localeDate(suggestion.date)}` : undefined} inputMode="decimal" maxLength={21} placeholder="0.00"
+                         onChange={(e) => { setPrice(e.target.value); setPriceTyped(true); }} />
                   {security?.priceDivisor === 100 && (
                     <p className="muted">
                       Quoted in minor units (e.g. pence): enter the price in {security.currency} (e.g. pounds).
