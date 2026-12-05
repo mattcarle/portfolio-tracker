@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { api, type Portfolio } from '../api';
-import { Card, Field, FormError } from '../components/ui';
+import { BinIcon, PencilIcon, PlusIcon } from '../components/icons';
+import { Card, ConfirmDialog, Field, FormError } from '../components/ui';
 
 interface TreeNode {
   portfolio: Portfolio;
@@ -154,25 +155,22 @@ export default function ManagePortfoliosPage() {
                 {p.providerName && <span className="muted"> — {p.providerName}</span>}
                 {!p.active && <span className="badge">Inactive</span>}
               </span>
-              {confirmDelete === p.id ? (
-                <span className="tree-actions">
-                  <span>Delete{children.length === 0 ? ' (and its holdings and transactions)' : ''}?</span>
-                  <button type="button" className="link-btn danger" onClick={() => void onDelete(p.id)}>Confirm</button>
-                  <button type="button" className="link-btn" onClick={() => setConfirmDelete(null)}>Cancel</button>
-                </span>
-              ) : (
-                <span className="tree-actions">
-                  {children.length === 0 && (
-                    <Link className="link-btn" to={`/portfolios/${p.id}`} aria-label={`Manage ${p.name}`}>Manage</Link>
-                  )}
-                  <button type="button" className="link-btn" onClick={() => openAdd(p.id)}
-                          title="Add a sub-portfolio" aria-label={`Add a sub-portfolio to ${p.name}`}>Add sub</button>
-                  <button type="button" className="link-btn" onClick={() => openEdit(p)}
-                          aria-label={`Edit ${p.name}`}>Edit</button>
-                  <button type="button" className="link-btn danger" onClick={() => { setActionError(null); setConfirmDelete(p.id); }}
-                          aria-label={`Delete ${p.name}`}>Delete</button>
-                </span>
-              )}
+              <span className="tree-actions">
+                <button type="button" className="icon-btn" onClick={() => openAdd(p.id)}
+                        title="Add a sub-portfolio" aria-label={`Add a sub-portfolio to ${p.name}`}>
+                  <PlusIcon />
+                </button>
+                <button type="button" className="icon-btn" onClick={() => openEdit(p)}
+                        title="Edit portfolio details" aria-label={`Edit details of ${p.name}`}>
+                  <PencilIcon />
+                </button>
+                {/* a portfolio with sub-portfolios cannot be deleted until they are */}
+                <button type="button" className="icon-btn danger" disabled={children.length > 0}
+                        onClick={() => { setActionError(null); setConfirmDelete(p.id); }}
+                        title="Delete portfolio" aria-label={`Delete ${p.name}`}>
+                  <BinIcon />
+                </button>
+              </span>
             </div>
             {children.length > 0 && renderNodes(children)}
           </li>
@@ -180,6 +178,10 @@ export default function ManagePortfoliosPage() {
       </ul>
     );
   }
+
+  const parentName = form && form.parentId !== '' ? findNode(Number(form.parentId))?.portfolio.name : undefined;
+  const formHeading = form?.editing ? 'Edit portfolio'
+    : parentName !== undefined ? `New ${parentName} Portfolio` : 'New Portfolio (top-level)';
 
   return (
     <Card title="Portfolios" subtitle="Your portfolios, with any sub-portfolios nested beneath them." wide>
@@ -191,16 +193,21 @@ export default function ManagePortfoliosPage() {
 
       {form ? (
         <form onSubmit={onSubmit} className="panel">
-          <h2>{form.editing ? 'Edit portfolio' : 'New portfolio'}</h2>
+          <h2>{formHeading}</h2>
           <Field label="Name" id="p-name" value={form.name} maxLength={200} autoFocus
                  onChange={(v) => setForm({ ...form, name: v })} />
           <Field label="Provider (optional)" id="p-provider" value={form.providerName} maxLength={200}
                  onChange={(v) => setForm({ ...form, providerName: v })} />
-          <label htmlFor="p-parent">Parent portfolio</label>
-          <select id="p-parent" value={form.parentId} onChange={(e) => setForm({ ...form, parentId: e.target.value })}>
-            <option value="">(none — top level)</option>
-            {parentOptions.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-          </select>
+          {/* when adding, the parent was chosen by the button clicked and is shown in the heading */}
+          {form.editing && (
+            <>
+              <label htmlFor="p-parent">Parent portfolio</label>
+              <select id="p-parent" value={form.parentId} onChange={(e) => setForm({ ...form, parentId: e.target.value })}>
+                <option value="">(none — top level)</option>
+                {parentOptions.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+              </select>
+            </>
+          )}
           <label className="check">
             <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />
             Active
@@ -212,6 +219,20 @@ export default function ManagePortfoliosPage() {
       ) : (
         <button className="btn" type="button" onClick={() => openAdd(null)}>Add portfolio</button>
       )}
+
+      <ConfirmDialog
+        open={confirmDelete !== null}
+        title="Delete portfolio"
+        confirmLabel="Delete"
+        danger
+        onConfirm={() => { if (confirmDelete !== null) void onDelete(confirmDelete); }}
+        onCancel={() => setConfirmDelete(null)}
+      >
+        <p>
+          Delete <strong>{confirmDelete !== null && findNode(confirmDelete)?.portfolio.name}</strong>? Its holdings
+          and transactions will be deleted too. This cannot be undone.
+        </p>
+      </ConfirmDialog>
 
       <Link className="btn secondary" to="/portfolios">Back</Link>
     </Card>

@@ -1,4 +1,4 @@
-import { useState, type InputHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
 export function Card({ title, subtitle, wide, as: Tag = 'main', children }: {
@@ -101,5 +101,47 @@ export function MessageCard({ title, text }: { title: string; text: string }) {
         Go to login
       </Link>
     </Card>
+  );
+}
+
+/**
+ * A modal confirmation box. Escape, the Cancel button or a click outside it calls onCancel; the focus starts on
+ * Cancel so that Enter does not confirm by accident.
+ */
+export function ConfirmDialog({ open, title, confirmLabel = 'Confirm', danger, onConfirm, onCancel, children }: {
+  open: boolean;
+  title: string;
+  confirmLabel?: string;
+  danger?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
+
+  return (
+    <dialog
+      ref={ref}
+      className="confirm-dialog"
+      aria-labelledby="confirm-dialog-title"
+      onCancel={(e) => { e.preventDefault(); onCancel(); }}
+      onClick={(e) => { if (e.target === e.currentTarget) onCancel(); }}
+    >
+      <div className="confirm-body">
+        <h2 id="confirm-dialog-title">{title}</h2>
+        {children}
+        <div className="confirm-actions">
+          <button type="button" className="btn secondary" autoFocus onClick={onCancel}>Cancel</button>
+          <button type="button" className={danger ? 'btn danger' : 'btn'} onClick={onConfirm}>{confirmLabel}</button>
+        </div>
+      </div>
+    </dialog>
   );
 }

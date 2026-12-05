@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, type Currency, type Holding, type Portfolio } from '../api';
+import { PencilIcon } from '../components/icons';
 import { FormError } from '../components/ui';
 
 const SELECTED_KEY = 'selectedPortfolioId';
@@ -301,11 +302,7 @@ export default function PortfoliosPage() {
                 ))}
               </select>
               <Link to="/portfolios/manage" className="icon-link" title="Manage Portfolios" aria-label="Manage Portfolios">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
-                     strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M12 20h9" />
-                  <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-                </svg>
+                <PencilIcon size={18} />
               </Link>
             </div>
           </div>
