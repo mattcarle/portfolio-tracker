@@ -116,13 +116,6 @@ export interface CashTransaction {
   description: string | null;
 }
 
-export interface CashSummary {
-  /** latest balance in each currency the portfolio has held, by currency; empty if it has never had cash */
-  balances: { asOfDate: string; amount: number; currency: string }[];
-  /** most recent deposits and withdrawals (any currency), newest first; cashBalance is the balance after each */
-  transactions: CashTransaction[];
-}
-
 export type TransactionType = 'BUY' | 'SELL' | 'DEPOSIT' | 'WITHDRAWAL';
 
 /** A transaction as listed. Quantity is negative for a sell; security, quantity and price are null for cash. */
@@ -273,7 +266,6 @@ export const api = {
     request<Security>('PUT', `${API}/securities/${id}`, { json: input }),
   deleteSecurity: (id: number) => request<void>('DELETE', `${API}/securities/${id}`),
   listPortfolios: () => request<Portfolio[]>('GET', `${API}/portfolios`),
-  getPortfolio: (id: number) => request<Portfolio>('GET', `${API}/portfolios/${id}`),
   /** Without asOfDate: every holding period, unvalued. With it: the holdings in force on that date, valued. */
   listHoldings: (portfolioId: number, asOfDate?: string) =>
     request<Holding[]>('GET', `${API}/portfolios/${portfolioId}/holdings${asOfDate ? `?asOfDate=${asOfDate}` : ''}`),
@@ -282,7 +274,6 @@ export const api = {
     request<TransactionList>('GET',
       `${API}/portfolios/${portfolioId}/transactions${currency ? `?currency=${encodeURIComponent(currency)}` : ''}`),
   listCurrencies: () => request<Currency[]>('GET', `${API}/currencies`),
-  getCash: (portfolioId: number) => request<CashSummary>('GET', `${API}/cash?portfolioId=${portfolioId}`),
   createTrade: (input: TradeInput) => request<TradeResult>('POST', `${API}/trades`, { json: input }),
   createCashTransaction: (input: CashInput) => request<CashTransaction>('POST', `${API}/cash`, { json: input }),
   createPortfolio: (input: PortfolioInput) => request<Portfolio>('POST', `${API}/portfolios`, { json: input }),

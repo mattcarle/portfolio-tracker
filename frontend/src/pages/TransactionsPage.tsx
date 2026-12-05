@@ -1,10 +1,8 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  api, type Currency, type Portfolio, type Security, type TransactionList, type TransactionType,
-} from '../api';
+import { api, type Currency, type Security, type TransactionList, type TransactionType } from '../api';
 import { FormError } from '../components/ui';
-import { getSelectedPortfolioId, hierarchy, indentedName, setSelectedPortfolioId } from '../portfolios';
+import { usePortfolios } from '../PortfolioContext';
 
 const TYPES: { value: TransactionType; label: string }[] = [
   { value: 'BUY', label: 'Buy' },
@@ -32,13 +30,12 @@ function fixed(n: number, digits: number, signed = false): string {
 }
 
 export default function TransactionsPage() {
-  const [portfolios, setPortfolios] = useState<Portfolio[] | null>(null);
+  const { portfolios, error: portfoliosError, childrenOf, selected } = usePortfolios();
   const [securities, setSecurities] = useState<Security[] | null>(null);
   const [currencies, setCurrencies] = useState<Currency[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   // the form
-  const [portfolioChoice, setPortfolioChoice] = useState<number | null>(getSelectedPortfolioId);
   const [type, setType] = useState<TransactionType>('BUY');
   const [date, setDate] = useState(today);
   const [settlementDate, setSettlementDate] = useState('');
@@ -60,15 +57,20 @@ export default function TransactionsPage() {
 
   useEffect(() => {
     const failed = (what: string) => (e: unknown) => setLoadError(e instanceof Error ? e.message : `Could not load ${what}.`);
-    api.listPortfolios().then(setPortfolios).catch(failed('portfolios'));
     api.listSecurities().then(setSecurities).catch(failed('securities'));
     api.listCurrencies().then(setCurrencies).catch(failed('currencies'));
   }, []);
 
-  const { entries, childrenOf } = useMemo(() => hierarchy(portfolios ?? []), [portfolios]);
   // transactions belong to the portfolios that hold securities: those with no sub-portfolios
-  const leaves = entries.filter((e) => !childrenOf.has(e.portfolio.id));
-  const portfolioId = (leaves.find((e) => e.portfolio.id === portfolioChoice) ?? leaves[0])?.portfolio.id ?? null;
+  const hasSubPortfolios = selected !== null && childrenOf.has(selected.id);
+  const portfolioId = selected !== null && !hasSubPortfolios ? selected.id : null;
+
+  // another portfolio has been chosen in the nav bar
+  useEffect(() => {
+    setList(null);
+    setListCurrency(undefined);
+    setNotice(null);
+  }, [portfolioId]);
 
   useEffect(() => {
     if (portfolioId === null) return;
@@ -79,14 +81,6 @@ export default function TransactionsPage() {
       .catch((e) => { if (!stale) setListError(e instanceof Error ? e.message : 'Could not load transactions.'); });
     return () => { stale = true; };
   }, [portfolioId, listCurrency, reload]);
-
-  function choosePortfolio(id: number) {
-    setPortfolioChoice(id);
-    setSelectedPortfolioId(id);
-    setList(null);
-    setListCurrency(undefined);
-    setNotice(null);
-  }
 
   const trade = isTrade(type);
   const security = trade ? securities?.find((s) => String(s.id) === securityId) ?? null : null;
@@ -173,29 +167,24 @@ export default function TransactionsPage() {
   return (
     <main className="page">
       <h1>Transactions</h1>
-      <FormError message={loadError} />
+      <FormError message={loadError ?? portfoliosError} />
       {!loadError && !ready && <p className="muted">Loading…</p>}
-      {ready && leaves.length === 0 && (
+      {ready && portfolios.length === 0 && (
         <p className="muted">
-          You have no portfolios to record transactions in. <Link to="/portfolios/manage">Create one</Link> first.
+          You have no portfolios to record transactions in. <Link to="/portfolios">Create one</Link> first.
+        </p>
+      )}
+      {ready && selected !== null && hasSubPortfolios && (
+        <p className="muted">
+          <strong>{selected.name}</strong> has sub-portfolios. Transactions are recorded in a portfolio with no
+          sub-portfolios: choose one from the Portfolio drop-down above.
         </p>
       )}
 
       {ready && portfolioId !== null && (
         <form onSubmit={onSubmit} className="panel-card">
-          <h2>New transaction</h2>
+          <h2>New transaction in {selected?.name}</h2>
           <div className="form-grid">
-            <div className="field">
-              <label htmlFor="tx-portfolio">Portfolio</label>
-              <select id="tx-portfolio" value={portfolioId} onChange={(e) => choosePortfolio(Number(e.target.value))}>
-                {entries.map((entry) => (
-                  <option key={entry.portfolio.id} value={entry.portfolio.id} disabled={childrenOf.has(entry.portfolio.id)}>
-                    {indentedName(entry)}
-                  </option>
-                ))}
-              </select>
-            </div>
-
             <div className="field">
               <label htmlFor="tx-type">Transaction Type</label>
               <select id="tx-type" value={type} onChange={(e) => { setType(e.target.value as TransactionType); setError(null); }}>

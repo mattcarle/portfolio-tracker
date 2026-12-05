@@ -1,311 +1,270 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { api, type Currency, type Holding, type Portfolio } from '../api';
-import { PencilIcon } from '../components/icons';
-import { FormError } from '../components/ui';
-import {
-  getSelectedPortfolioId, hierarchy, indentedName, leafIdsUnder, setSelectedPortfolioId,
-} from '../portfolios';
+import { api, type Portfolio } from '../api';
+import { BinIcon, MoveIcon, PencilIcon, PlusIcon } from '../components/icons';
+import { Card, ConfirmDialog, Field, FormError } from '../components/ui';
+import { usePortfolios } from '../PortfolioContext';
 
-/** Today's date in the browser's time zone, as yyyy-mm-dd. */
-function today(): string {
-  return new Date().toLocaleDateString('sv-SE');
+interface TreeNode {
+  portfolio: Portfolio;
+  children: TreeNode[];
 }
 
-/** The date (yyyy-mm-dd) a number of days before or after the given one. */
-function addDays(date: string, days: number): string {
-  const [y, m, d] = date.split('-').map(Number);
-  return new Date(y, m - 1, d + days).toLocaleDateString('sv-SE');
-}
-
-function Chevron({ direction }: { direction: 'left' | 'right' }) {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
-         strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={direction === 'left' ? 'M15 18l-6-6 6-6' : 'M9 18l6-6-6-6'} />
-    </svg>
-  );
-}
-
-// ---- rows -------------------------------------------------------------------------------------------------------
-
-/** One security in one currency, added up over every portfolio under the selected one. */
-interface Row {
-  securityId: number;
-  name: string;
-  currency: string; // '' if the security has none
-  quantity: number;
-  price: number | null;
-  priceDate: string | null;
-  marketValue: number | null;
-  bookValue: number | null;
-  /** change in value since the previous price; null if there is none */
-  dayGain: number | null;
-  /** value at the previous price, which the day gain is a percentage of */
-  dayBase: number | null;
-}
-
-function toRows(holdings: Holding[]): Row[] {
-  const bySecurity = new Map<number, Row>();
-  for (const h of holdings) {
-    const dayBase = h.previousPrice === null ? null : h.quantity * h.previousPrice;
-    const row = bySecurity.get(h.securityId);
-    if (!row) {
-      bySecurity.set(h.securityId, {
-        securityId: h.securityId, name: h.securityName, currency: h.currency ?? '', quantity: h.quantity,
-        price: h.price, priceDate: h.priceDate, marketValue: h.marketValue, bookValue: h.bookValue,
-        dayGain: h.dayGain, dayBase,
-      });
-      continue;
-    }
-    // the same security in another portfolio: add up (a figure is only known if it is known in every portfolio)
-    row.quantity += h.quantity;
-    row.marketValue = row.marketValue === null || h.marketValue === null ? null : row.marketValue + h.marketValue;
-    row.bookValue = row.bookValue === null || h.bookValue === null ? null : row.bookValue + h.bookValue;
-    row.dayGain = row.dayGain === null || h.dayGain === null ? null : row.dayGain + h.dayGain;
-    row.dayBase = row.dayBase === null || dayBase === null ? null : row.dayBase + dayBase;
+/** Builds the tree from the flat list; a portfolio whose parent is missing is treated as top level. */
+function buildTree(list: Portfolio[]): TreeNode[] {
+  const nodes = new Map<number, TreeNode>(list.map((p) => [p.id, { portfolio: p, children: [] }]));
+  const roots: TreeNode[] = [];
+  for (const node of nodes.values()) {
+    const parent = node.portfolio.parentId === null ? undefined : nodes.get(node.portfolio.parentId);
+    (parent ? parent.children : roots).push(node);
   }
-  return [...bySecurity.values()];
+  return roots;
 }
 
-/** An amount of gain and what it is a percentage of. */
-interface Gain {
-  amount: number;
-  base: number | null;
+/** Ids of a node and everything beneath it. */
+function subtreeIds(node: TreeNode): Set<number> {
+  const ids = new Set<number>([node.portfolio.id]);
+  node.children.forEach((c) => subtreeIds(c).forEach((id) => ids.add(id)));
+  return ids;
 }
 
-function totalGain(r: Row): Gain | null {
-  return r.marketValue === null || r.bookValue === null ? null : { amount: r.marketValue - r.bookValue, base: r.bookValue };
+/** The add / edit form. `editing` is null when adding. */
+interface FormState {
+  editing: Portfolio | null;
+  name: string;
+  description: string;
+  parentId: string; // '' = top level
+  active: boolean;
 }
-
-function dayGain(r: Row): Gain | null {
-  return r.dayGain === null ? null : { amount: r.dayGain, base: r.dayBase };
-}
-
-/** The sum of the gains that are known, or null if none is. */
-function sumGains(gains: (Gain | null)[]): Gain | null {
-  const known = gains.filter((g): g is Gain => g !== null);
-  if (known.length === 0) return null;
-  const withBase = known.filter((g) => g.base !== null);
-  return {
-    amount: known.reduce((n, g) => n + g.amount, 0),
-    base: withBase.length === 0 ? null : withBase.reduce((n, g) => n + (g.base as number), 0),
-  };
-}
-
-function sumKnown(values: (number | null)[]): number | null {
-  const known = values.filter((v): v is number => v !== null);
-  return known.length === 0 ? null : known.reduce((n, v) => n + v, 0);
-}
-
-// ---- formatting -------------------------------------------------------------------------------------------------
-
-function plain(n: number | null, digits: number): string {
-  return n === null ? '—' : n.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits });
-}
-
-function signed(n: number, digits: number): string {
-  return n.toLocaleString(undefined, {
-    minimumFractionDigits: digits, maximumFractionDigits: digits, signDisplay: 'exceptZero',
-  });
-}
-
-function qty(n: number): string {
-  return n.toLocaleString(undefined, { maximumFractionDigits: 6 });
-}
-
-function priceText(n: number | null): string {
-  return n === null ? '—' : n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4 });
-}
-
-/** A gain or loss as amount and percentage, green for a gain and red for a loss. */
-function GainCell({ gain, digits }: { gain: Gain | null; digits: number }) {
-  if (gain === null) return <td className="num">—</td>;
-  const cls = gain.amount > 0 ? 'gain' : gain.amount < 0 ? 'loss' : '';
-  const pct = gain.base === null || gain.base === 0 ? null : (gain.amount / gain.base) * 100;
-  return (
-    <td className={`num nowrap ${cls}`}>
-      {signed(gain.amount, digits)}
-      {pct !== null && ` (${signed(pct, 2)}%)`}
-    </td>
-  );
-}
-
-// ---- table ------------------------------------------------------------------------------------------------------
-
-function HoldingsTable({ rows, digits }: { rows: Row[]; digits: number }) {
-  const sorted = useMemo(() => [...rows].sort((a, b) => a.name.localeCompare(b.name)), [rows]);
-  const marketValue = sumKnown(sorted.map((r) => r.marketValue));
-  const bookValue = sumKnown(sorted.map((r) => r.bookValue));
-  const total = sumGains(sorted.map(totalGain));
-  const day = sumGains(sorted.map(dayGain));
-  const incomplete = sorted.some((r) => r.marketValue === null || r.bookValue === null || r.dayGain === null);
-
-  return (
-    <>
-      <div className="table-scroll">
-        <table className="holdings">
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th className="num">Quantity</th>
-              <th className="num">Price</th>
-              <th className="num">Mkt Value</th>
-              <th className="num">Book Value</th>
-              <th className="num">Total Gain</th>
-              <th className="num">Day Gain</th>
-              <th>Latest</th>
-            </tr>
-          </thead>
-          <tbody>
-            {sorted.map((r) => (
-              <tr key={r.securityId}>
-                <td>{r.name}</td>
-                <td className="num">{qty(r.quantity)}</td>
-                <td className="num">{priceText(r.price)}</td>
-                <td className="num">{plain(r.marketValue, digits)}</td>
-                <td className="num">{plain(r.bookValue, digits)}</td>
-                <GainCell gain={totalGain(r)} digits={digits} />
-                <GainCell gain={dayGain(r)} digits={digits} />
-                <td className="nowrap">{r.priceDate ?? 'no price'}</td>
-              </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr>
-              <th scope="row">Total</th>
-              <td /><td />
-              <td className="num">{plain(marketValue, digits)}</td>
-              <td className="num">{plain(bookValue, digits)}</td>
-              <GainCell gain={total} digits={digits} />
-              <GainCell gain={day} digits={digits} />
-              <td />
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-      {incomplete && (
-        <p className="muted">
-          Holdings with no price, no trades or no earlier price are left out of the totals that need them.
-        </p>
-      )}
-    </>
-  );
-}
-
-// ---- page -------------------------------------------------------------------------------------------------------
 
 export default function PortfoliosPage() {
-  const [portfolios, setPortfolios] = useState<Portfolio[] | null>(null);
-  const [currencies, setCurrencies] = useState<Currency[]>([]);
-  const [selectedId, setSelectedId] = useState<number | null>(getSelectedPortfolioId);
-  const [asOf, setAsOf] = useState(today);
-  const [holdings, setHoldings] = useState<Holding[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // the portfolios are shared with the nav bar's drop-down, which refresh() brings up to date
+  const { portfolios, error: loadError, refresh: load } = usePortfolios();
+  const [form, setForm] = useState<FormState | null>(null);
+  // the portfolio being moved, and the id of the parent chosen for it ('' = top level)
+  const [moving, setMoving] = useState<{ portfolio: Portfolio; parentId: string } | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  useEffect(() => {
-    api.listPortfolios().then(setPortfolios).catch((err) =>
-      setError(err instanceof Error ? err.message : 'Could not load portfolios.'));
-    api.listCurrencies().then(setCurrencies).catch(() => { /* values are still shown, to 2 decimals */ });
-  }, []);
+  const tree = useMemo(() => buildTree(portfolios ?? []), [portfolios]);
 
-  const { entries, childrenOf } = useMemo(() => hierarchy(portfolios ?? []), [portfolios]);
-  const selected = entries.find((e) => e.portfolio.id === selectedId)?.portfolio ?? entries[0]?.portfolio;
-  const leafIds = useMemo(
-    () => (selected ? leafIdsUnder(selected.id, childrenOf) : []),
-    [selected, childrenOf],
-  );
-
-  // reloaded when the portfolio or the date changes
-  useEffect(() => {
-    setHoldings(null);
-    if (!asOf || leafIds.length === 0) return;
-    let stale = false;
-    setError(null);
-    Promise.all(leafIds.map((id) => api.listHoldings(id, asOf)))
-      .then((loaded) => { if (!stale) setHoldings(loaded.flat()); })
-      .catch((err) => {
-        if (!stale) setError(err instanceof Error ? err.message : 'Could not load holdings.');
-      });
-    return () => { stale = true; };
-  }, [leafIds, asOf]);
-
-  function select(id: number) {
-    setSelectedId(id);
-    setSelectedPortfolioId(id);
+  function findNode(id: number, nodes: TreeNode[] = tree): TreeNode | undefined {
+    for (const n of nodes) {
+      if (n.portfolio.id === id) return n;
+      const found = findNode(id, n.children);
+      if (found) return found;
+    }
+    return undefined;
   }
 
-  // holdings grouped by currency, in order of currency code
-  const groups = useMemo(() => {
-    const byCurrency = new Map<string, Row[]>();
-    for (const r of toRows(holdings ?? [])) byCurrency.set(r.currency, [...(byCurrency.get(r.currency) ?? []), r]);
-    return [...byCurrency.entries()].sort(([a], [b]) => a.localeCompare(b));
-  }, [holdings]);
+  function openAdd(parentId: number | null) {
+    setFormError(null);
+    setMoving(null);
+    setConfirmDelete(null);
+    setForm({ editing: null, name: '', description: '', parentId: parentId === null ? '' : String(parentId), active: true });
+  }
 
-  const currencyOf = (code: string) => currencies.find((c) => c.code === code);
+  function openMove(p: Portfolio) {
+    setFormError(null);
+    setConfirmDelete(null);
+    setForm(null);
+    setMoving({ portfolio: p, parentId: p.parentId === null ? '' : String(p.parentId) });
+  }
+
+  function openEdit(p: Portfolio) {
+    setFormError(null);
+    setMoving(null);
+    setConfirmDelete(null);
+    setForm({
+      editing: p,
+      name: p.name,
+      description: p.description ?? '',
+      parentId: p.parentId === null ? '' : String(p.parentId),
+      active: p.active,
+    });
+  }
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!form) return;
+    const name = form.name.trim();
+    if (!name) {
+      setFormError('Enter a name for the portfolio.');
+      return;
+    }
+    const input = {
+      name,
+      description: form.description.trim() || null,
+      parentId: form.parentId === '' ? null : Number(form.parentId),
+      active: form.active,
+    };
+    setSaving(true);
+    setFormError(null);
+    try {
+      if (form.editing) await api.updatePortfolio(form.editing.id, input);
+      else await api.createPortfolio(input);
+      setForm(null);
+      await load();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Could not save the portfolio.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function onMove(e: FormEvent) {
+    e.preventDefault();
+    if (!moving) return;
+    const { portfolio: p, parentId } = moving;
+    setSaving(true);
+    setFormError(null);
+    try {
+      await api.updatePortfolio(p.id, {
+        name: p.name, description: p.description, active: p.active, parentId: parentId === '' ? null : Number(parentId),
+      });
+      setMoving(null);
+      await load();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Could not move the portfolio.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function onDelete(id: number) {
+    setActionError(null);
+    try {
+      await api.deletePortfolio(id);
+      setConfirmDelete(null);
+      if (form?.editing?.id === id) setForm(null);
+      if (moving?.portfolio.id === id) setMoving(null);
+      await load();
+    } catch (err) {
+      setConfirmDelete(null);
+      setActionError(err instanceof Error ? err.message : 'Could not delete the portfolio.');
+    }
+  }
+
+  /** Every portfolio except those given, depth first and indented by depth, for the Move drop-down. */
+  function parentChoices(excluded: Set<number>) {
+    const out: { id: number; label: string }[] = [];
+    const walk = (nodes: TreeNode[], depth: number) => {
+      for (const n of nodes) {
+        if (excluded.has(n.portfolio.id)) continue;
+        out.push({ id: n.portfolio.id, label: `${'    '.repeat(depth)}${n.portfolio.name}` });
+        walk(n.children, depth + 1);
+      }
+    };
+    walk(tree, 0);
+    return out;
+  }
+
+  // A portfolio cannot be moved under itself or anything beneath it, which would cut it off from the tree.
+  const moveOptions = moving
+    ? parentChoices(subtreeIds(findNode(moving.portfolio.id) ?? { portfolio: moving.portfolio, children: [] }))
+    : [];
+
+  function renderNodes(nodes: TreeNode[]) {
+    return (
+      <ul className="tree">
+        {nodes.map(({ portfolio: p, children }) => (
+          <li key={p.id}>
+            <div className="tree-row">
+              <span className="tree-name">
+                <strong>{p.name}</strong>
+                {p.description && <span className="muted"> — {p.description}</span>}
+                {!p.active && <span className="badge">Inactive</span>}
+              </span>
+              <span className="tree-actions">
+                <button type="button" className="icon-btn" onClick={() => openAdd(p.id)}
+                        title="Add a sub-portfolio" aria-label={`Add a sub-portfolio to ${p.name}`}>
+                  <PlusIcon />
+                </button>
+                <button type="button" className="icon-btn" onClick={() => openMove(p)}
+                        title="Move portfolio" aria-label={`Move ${p.name}`}>
+                  <MoveIcon />
+                </button>
+                <button type="button" className="icon-btn" onClick={() => openEdit(p)}
+                        title="Edit portfolio details" aria-label={`Edit details of ${p.name}`}>
+                  <PencilIcon />
+                </button>
+                {/* a portfolio with sub-portfolios cannot be deleted until they are */}
+                <button type="button" className="icon-btn danger" disabled={children.length > 0}
+                        onClick={() => { setActionError(null); setConfirmDelete(p.id); }}
+                        title="Delete portfolio" aria-label={`Delete ${p.name}`}>
+                  <BinIcon />
+                </button>
+              </span>
+            </div>
+            {children.length > 0 && renderNodes(children)}
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
+  const parentName = form && form.parentId !== '' ? findNode(Number(form.parentId))?.portfolio.name : undefined;
+  const formHeading = form?.editing ? 'Edit portfolio'
+    : parentName !== undefined ? `New ${parentName} Portfolio` : 'New Portfolio (top-level)';
 
   return (
-    <main className="page">
-      <h1>Portfolios</h1>
-      <FormError message={error} />
+    <Card title="Portfolios" subtitle="Your portfolios, with any sub-portfolios nested beneath them." wide>
+      <FormError message={loadError} />
+      <FormError message={actionError} />
 
-      {portfolios !== null && entries.length === 0 && (
-        <p className="muted">
-          You have no portfolios yet. <Link to="/portfolios/manage">Create one</Link> first.
+      {portfolios && portfolios.length === 0 && !form && <p className="muted">You have no portfolios yet.</p>}
+      {portfolios && portfolios.length > 0 && renderNodes(tree)}
+
+      {moving ? (
+        <form onSubmit={onMove} className="panel">
+          <h2>Move {moving.portfolio.name}</h2>
+          <label htmlFor="p-new-parent">New Parent Portfolio</label>
+          <select id="p-new-parent" value={moving.parentId} autoFocus
+                  onChange={(e) => setMoving({ ...moving, parentId: e.target.value })}>
+            <option value="">Top Level</option>
+            {moveOptions.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+          </select>
+          <FormError message={formError} />
+          <button className="btn" type="submit" disabled={saving}>{saving ? 'Please wait…' : 'Move'}</button>
+          <button className="btn secondary" type="button" onClick={() => setMoving(null)}>Cancel</button>
+        </form>
+      ) : form ? (
+        <form onSubmit={onSubmit} className="panel">
+          <h2>{formHeading}</h2>
+          <Field label="Name" id="p-name" value={form.name} maxLength={200} autoFocus
+                 onChange={(v) => setForm({ ...form, name: v })} />
+          <Field label="Description (optional)" id="p-description" value={form.description} maxLength={200}
+                 onChange={(v) => setForm({ ...form, description: v })} />
+          {/* the parent is chosen by the + button when adding, and changed with Move */}
+          <label className="check">
+            <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />
+            Active
+          </label>
+          <FormError message={formError} />
+          <button className="btn" type="submit" disabled={saving}>{saving ? 'Please wait…' : 'Save'}</button>
+          <button className="btn secondary" type="button" onClick={() => setForm(null)}>Cancel</button>
+        </form>
+      ) : (
+        <button className="btn" type="button" onClick={() => openAdd(null)}>Add portfolio</button>
+      )}
+
+      <ConfirmDialog
+        open={confirmDelete !== null}
+        title="Delete portfolio"
+        confirmLabel="Delete"
+        danger
+        onConfirm={() => { if (confirmDelete !== null) void onDelete(confirmDelete); }}
+        onCancel={() => setConfirmDelete(null)}
+      >
+        <p>
+          Delete <strong>{confirmDelete !== null && findNode(confirmDelete)?.portfolio.name}</strong>? Its holdings
+          and transactions will be deleted too. This cannot be undone.
         </p>
-      )}
+      </ConfirmDialog>
 
-      {entries.length > 0 && (
-        <div className="toolbar">
-          <div className="field">
-            <label htmlFor="portfolio">Portfolio</label>
-            <div className="inline">
-              <select id="portfolio" value={selected?.id ?? ''} onChange={(e) => select(Number(e.target.value))}>
-                {entries.map((entry) => (
-                  <option key={entry.portfolio.id} value={entry.portfolio.id}>{indentedName(entry)}</option>
-                ))}
-              </select>
-              <Link to="/portfolios/manage" className="icon-link" title="Manage Portfolios" aria-label="Manage Portfolios">
-                <PencilIcon size={18} />
-              </Link>
-            </div>
-          </div>
-          <div className="field">
-            <label htmlFor="as-of">As of</label>
-            <div className="inline">
-              <input id="as-of" type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} />
-              <button type="button" className="icon-btn" title="Previous Day" aria-label="Previous Day"
-                      disabled={!asOf} onClick={() => setAsOf(addDays(asOf, -1))}>
-                <Chevron direction="left" />
-              </button>
-              <button type="button" className="icon-btn" title="Next Day" aria-label="Next Day"
-                      disabled={!asOf || asOf >= today()} onClick={() => setAsOf(addDays(asOf, 1))}>
-                <Chevron direction="right" />
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {selected && (
-        <section>
-          <h2>Holdings</h2>
-          {!error && asOf && holdings === null && <p className="muted">Loading…</p>}
-          {holdings !== null && groups.length === 0 && <p className="muted">No holdings on {asOf}.</p>}
-          {groups.map(([code, rows]) => {
-            const currency = currencyOf(code);
-            return (
-              <section key={code} aria-label={code || 'No currency'}>
-                <h3>
-                  {code || 'No currency'}
-                  {currency && <span className="muted"> — {currency.name}</span>}
-                </h3>
-                <HoldingsTable rows={rows} digits={currency?.minorUnits ?? 2} />
-              </section>
-            );
-          })}
-        </section>
-      )}
-    </main>
+      {!form && !moving && <Link className="btn secondary" to="/holdings">Back</Link>}
+    </Card>
   );
 }

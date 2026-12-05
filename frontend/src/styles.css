@@ -76,8 +76,9 @@ th.num, td.num { text-align:right; }
 a.link-btn { display:inline; width:auto; }
 input[readonly] { opacity:.75; cursor:default; }
 h3 { font-size:1rem; margin:18px 0 6px; }
-.icon-link { display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; border-radius:6px; color:var(--accent); }
-.icon-link:hover, .icon-link:focus-visible { background:var(--accent); color:#fff; }
+.navbar .nav-portfolio { display:flex; align-items:center; gap:8px; padding:0 12px; }
+.navbar .nav-portfolio label { margin:0; font-weight:400; font-size:.9rem; color:var(--muted); }
+.navbar .nav-portfolio select { width:auto; max-width:16rem; padding:6px 10px; }
 .btn.danger { background:var(--err); }
 .confirm-dialog { padding:0; border:0; border-radius:12px; background:var(--card); color:var(--text); width:min(420px, calc(100vw - 32px));
                   box-shadow:0 8px 32px rgba(0,0,0,.3); }
