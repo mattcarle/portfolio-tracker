@@ -45,4 +45,7 @@ public interface TransactionRepository extends JpaRepository<PortfolioTransactio
             + "where t.portfolioId = :portfolioId and t.currency = :currency and t.date > :date")
     int shiftRunningBalances(@Param("portfolioId") Long portfolioId, @Param("currency") String currency,
                              @Param("date") LocalDate date, @Param("amount") BigDecimal amount);
+
+    /** Every transaction of a portfolio in a currency, in the order they happened (by date, then id). */
+    List<PortfolioTransaction> findByPortfolioIdAndCurrencyOrderByDateAscIdAsc(Long portfolioId, String currency);
 }

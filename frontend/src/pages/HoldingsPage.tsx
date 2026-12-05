@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, type Currency, type Holding } from '../api';
+import { localeDate } from '../dates';
 import { FormError } from '../components/ui';
 import { usePortfolios } from '../PortfolioContext';
 import { leafIdsUnder } from '../portfolios';
@@ -131,11 +132,15 @@ function GainCell({ gain, digits }: { gain: Gain | null; digits: number }) {
 
 // ---- table ------------------------------------------------------------------------------------------------------
 
-function HoldingsTable({ rows, digits }: { rows: Row[]; digits: number }) {
+/** `cash` is the cash balance to show as a last row and add to the market and book value totals; null to leave it out. */
+function HoldingsTable({ rows, digits, cash }: { rows: Row[]; digits: number; cash: number | null }) {
   const sorted = useMemo(() => [...rows].sort((a, b) => a.name.localeCompare(b.name)), [rows]);
-  const marketValue = sumKnown(sorted.map((r) => r.marketValue));
-  const bookValue = sumKnown(sorted.map((r) => r.bookValue));
-  const total = sumGains(sorted.map(totalGain));
+  const holdingsValue = sumKnown(sorted.map((r) => r.marketValue));
+  const marketValue = cash === null ? holdingsValue : (holdingsValue ?? 0) + cash;
+  const holdingsBook = sumKnown(sorted.map((r) => r.bookValue));
+  const bookValue = cash === null ? holdingsBook : (holdingsBook ?? 0) + cash;
+  // cash is worth the same as its book value, so it adds nothing to the gain but does add to what it is a percentage of
+  const total = sumGains([...sorted.map(totalGain), ...(cash === null ? [] : [{ amount: 0, base: cash }])]);
   const day = sumGains(sorted.map(dayGain));
   const incomplete = sorted.some((r) => r.marketValue === null || r.bookValue === null || r.dayGain === null);
 
@@ -165,9 +170,18 @@ function HoldingsTable({ rows, digits }: { rows: Row[]; digits: number }) {
                 <td className="num">{plain(r.bookValue, digits)}</td>
                 <GainCell gain={totalGain(r)} digits={digits} />
                 <GainCell gain={dayGain(r)} digits={digits} />
-                <td className="nowrap">{r.priceDate ?? 'no price'}</td>
+                <td className="nowrap">{r.priceDate ? localeDate(r.priceDate) : 'no price'}</td>
               </tr>
             ))}
+            {cash !== null && (
+              <tr>
+                <td>Cash</td>
+                <td /><td />
+                <td className="num">{plain(cash, digits)}</td>
+                <td className="num">{plain(cash, digits)}</td>
+                <td /><td /><td />
+              </tr>
+            )}
           </tbody>
           <tfoot>
             <tr>
@@ -198,6 +212,9 @@ export default function HoldingsPage() {
   const [currencies, setCurrencies] = useState<Currency[]>([]);
   const [asOf, setAsOf] = useState(today);
   const [holdings, setHoldings] = useState<Holding[] | null>(null);
+  const [showCash, setShowCash] = useState(false);
+  /** cash balance per currency on the as-of date, added up over the portfolios; null until loaded */
+  const [cash, setCash] = useState<Map<string, number> | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -224,12 +241,33 @@ export default function HoldingsPage() {
     return () => { stale = true; };
   }, [leafIds, asOf]);
 
-  // holdings grouped by currency, in order of currency code
+  // the cash balances, loaded when asked for and reloaded when the portfolio or the date changes
+  useEffect(() => {
+    setCash(null);
+    if (!showCash || !asOf || leafIds.length === 0) return;
+    let stale = false;
+    Promise.all(leafIds.map((id) => api.getCashBalances(id, asOf)))
+      .then((loaded) => {
+        if (stale) return;
+        const totals = new Map<string, number>();
+        for (const b of loaded.flatMap((s) => s.balances)) totals.set(b.currency, (totals.get(b.currency) ?? 0) + b.amount);
+        setCash(totals);
+      })
+      .catch((err) => {
+        if (!stale) setError(err instanceof Error ? err.message : 'Could not load cash balances.');
+      });
+    return () => { stale = true; };
+  }, [leafIds, asOf, showCash]);
+
+  // holdings grouped by currency, in order of currency code; a currency with only cash gets a group too
   const groups = useMemo(() => {
     const byCurrency = new Map<string, Row[]>();
     for (const r of toRows(holdings ?? [])) byCurrency.set(r.currency, [...(byCurrency.get(r.currency) ?? []), r]);
+    if (holdings !== null && showCash && cash !== null) {
+      for (const [code, amount] of cash) if (amount !== 0 && !byCurrency.has(code)) byCurrency.set(code, []);
+    }
     return [...byCurrency.entries()].sort(([a], [b]) => a.localeCompare(b));
-  }, [holdings]);
+  }, [holdings, cash, showCash]);
 
   const currencyOf = (code: string) => currencies.find((c) => c.code === code);
 
@@ -259,15 +297,20 @@ export default function HoldingsPage() {
                 <Chevron direction="right" />
               </button>
             </div>
+            <label className="check">
+              <input type="checkbox" checked={showCash} onChange={(e) => setShowCash(e.target.checked)} />
+              Show Cash Balance
+            </label>
           </div>
         </div>
       )}
 
       {selected && (
         <section>
-          <h2>Holdings</h2>
-          {!error && asOf && holdings === null && <p className="muted">Loading…</p>}
-          {holdings !== null && groups.length === 0 && <p className="muted">No holdings on {asOf}.</p>}
+          {!error && asOf && (holdings === null || (showCash && cash === null)) && <p className="muted">Loading…</p>}
+          {holdings !== null && (!showCash || cash !== null) && groups.length === 0 && (
+            <p className="muted">No holdings on {localeDate(asOf)}.</p>
+          )}
           {groups.map(([code, rows]) => {
             const currency = currencyOf(code);
             return (
@@ -276,7 +319,8 @@ export default function HoldingsPage() {
                   {code || 'No currency'}
                   {currency && <span className="muted"> — {currency.name}</span>}
                 </h3>
-                <HoldingsTable rows={rows} digits={currency?.minorUnits ?? 2} />
+                <HoldingsTable rows={rows} digits={currency?.minorUnits ?? 2}
+                               cash={showCash && cash !== null ? (cash.get(code) ?? 0) : null} />
               </section>
             );
           })}

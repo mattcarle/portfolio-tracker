@@ -1,11 +1,24 @@
 package org.example.portfoliotracker.trades;
 
+import org.example.portfoliotracker.currencies.Currency;
+import org.example.portfoliotracker.currencies.CurrencyRepository;
+import org.example.portfoliotracker.holdings.HoldingLedger;
 import org.example.portfoliotracker.portfolios.PortfolioService;
 import org.example.portfoliotracker.securities.Security;
 import org.example.portfoliotracker.securities.SecurityRepository;
+import org.example.portfoliotracker.securities.SecurityTradedEvent;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -20,12 +33,21 @@ public class TransactionService {
     private final PortfolioService portfolios;
     private final TransactionRepository transactions;
     private final SecurityRepository securities;
+    private final HoldingLedger holdingLedger;
+    private final CashLedger cashLedger;
+    private final CurrencyRepository currencies;
+    private final ApplicationEventPublisher events;
 
     public TransactionService(PortfolioService portfolios, TransactionRepository transactions,
-                              SecurityRepository securities) {
+                              SecurityRepository securities, HoldingLedger holdingLedger, CashLedger cashLedger,
+                              CurrencyRepository currencies, ApplicationEventPublisher events) {
         this.portfolios = portfolios;
         this.transactions = transactions;
         this.securities = securities;
+        this.holdingLedger = holdingLedger;
+        this.cashLedger = cashLedger;
+        this.currencies = currencies;
+        this.events = events;
     }
 
     /**
@@ -49,5 +71,137 @@ public class TransactionService {
                 .collect(Collectors.toMap(Security::getId, Function.identity()));
         return new TransactionListDto(selected, currencies,
                 rows.stream().map(t -> TransactionDto.from(t, byId.get(t.getSecurityId()))).toList());
+    }
+
+    /**
+     * Changes a transaction: the holding and cash history are corrected as if it had been recorded with the new
+     * values (it keeps its place among the transactions of its day). Rejected (400) if the holding or the cash
+     * balance would go negative on any date. 404 if the portfolio or transaction is not the user's.
+     */
+    @Transactional
+    public TransactionDto update(String username, long portfolioId, long id, TransactionUpdateRequest req) {
+        portfolios.lockOwned(username, portfolioId);
+        PortfolioTransaction tx = find(portfolioId, id);
+        LocalDate oldDate = tx.getDate();
+        String oldCurrency = tx.getCurrency().trim();
+        BigDecimal oldCash = tx.getCashAmount();
+        if (req.settlementDate() != null && req.settlementDate().isBefore(req.date())) {
+            throw bad("The settlement date cannot be before the date.");
+        }
+
+        Security security = null;
+        String newCurrency;
+        BigDecimal newCash;
+        if (tx.getSecurityId() != null) {
+            // a trade: the security (and so the currency) stays
+            security = securities.findById(tx.getSecurityId()).orElseThrow(() -> bad("The security does not exist."));
+            if (req.quantity() == null || req.price() == null) throw bad("Enter the quantity and the price.");
+            if (req.quantity().signum() == 0) throw bad("Quantity cannot be zero.");
+            if (security.getCurrency() == null) throw bad("The security has no currency, so the cash for the trade cannot be determined.");
+            newCurrency = security.getCurrency().toUpperCase(Locale.ROOT);
+            Currency ccy = cashCurrency(newCurrency);
+            newCash = req.quantity().multiply(req.price()).negate().setScale(ccy.getMinorUnits(), RoundingMode.HALF_UP);
+            if (newCash.abs().compareTo(CashBalance.MAX_AMOUNT) >= 0) throw bad("The trade value is too large.");
+
+            for (Op op : ops(oldDate, tx.getQuantity().negate(), req.date(), req.quantity())) {
+                holdingLedger.apply(portfolioId, security, op.date(), op.delta());
+            }
+        } else {
+            if (req.amount() == null || req.currency() == null) throw bad("Enter the amount and the currency.");
+            if (req.amount().signum() == 0) throw bad("Amount cannot be zero.");
+            newCurrency = req.currency().toUpperCase(Locale.ROOT);
+            Currency ccy = cashCurrency(newCurrency);
+            int decimals = ccy.getMinorUnits();
+            if (req.amount().stripTrailingZeros().scale() > decimals) {
+                throw bad(newCurrency + " amounts allow " + (decimals == 0 ? "whole numbers only"
+                        : "up to " + decimals + " decimal place" + (decimals == 1 ? "" : "s")) + ".");
+            }
+            if (req.amount().abs().compareTo(CashBalance.MAX_AMOUNT) >= 0) throw bad("The amount is too large.");
+            newCash = req.amount();
+        }
+
+        if (oldCurrency.equals(newCurrency)) {
+            for (Op op : ops(oldDate, oldCash.negate(), req.date(), newCash)) {
+                cashLedger.apply(portfolioId, newCurrency, op.date(), op.delta());
+            }
+        } else {
+            cashLedger.apply(portfolioId, newCurrency, req.date(), newCash);
+            cashLedger.apply(portfolioId, oldCurrency, oldDate, oldCash.negate());
+        }
+
+        String type = security != null
+                ? (req.quantity().signum() > 0 ? PortfolioTransaction.TYPE_BUY : PortfolioTransaction.TYPE_SELL)
+                : (newCash.signum() > 0 ? PortfolioTransaction.TYPE_DEPOSIT : PortfolioTransaction.TYPE_WITHDRAWAL);
+        tx.update(req.date(), req.settlementDate(), type, security == null ? null : req.quantity(),
+                security == null ? null : req.price(), blankToNull(req.reference()), newCash, newCurrency);
+        for (String c : new LinkedHashSet<>(List.of(oldCurrency, newCurrency))) {
+            cashLedger.recomputeRunningBalances(portfolioId, c);
+        }
+        if (security != null) {
+            events.publishEvent(new SecurityTradedEvent(security.getId(), req.date()));
+        }
+        return TransactionDto.from(tx, security);
+    }
+
+    /**
+     * Deletes a transaction and undoes its effect on the holding and cash history. Rejected (400) if that would
+     * make the holding or the cash balance negative on any date (for example deleting a deposit that pays for a
+     * later purchase). 404 if the portfolio or transaction is not the user's.
+     */
+    @Transactional
+    public void delete(String username, long portfolioId, long id) {
+        portfolios.lockOwned(username, portfolioId);
+        PortfolioTransaction tx = find(portfolioId, id);
+        String currency = tx.getCurrency().trim();
+        if (tx.getSecurityId() != null) {
+            Security security = securities.findById(tx.getSecurityId())
+                    .orElseThrow(() -> bad("The security does not exist."));
+            holdingLedger.apply(portfolioId, security, tx.getDate(), tx.getQuantity().negate());
+        }
+        cashLedger.apply(portfolioId, currency, tx.getDate(), tx.getCashAmount().negate());
+        transactions.delete(tx);
+        transactions.flush();
+        cashLedger.recomputeRunningBalances(portfolioId, currency);
+    }
+
+    /** A change of quantity or cash from a date onwards. */
+    private record Op(LocalDate date, BigDecimal delta) {
+    }
+
+    /**
+     * The ledger changes that undo an old effect and apply a new one, merged into one if they share a date. A
+     * change that adds goes first, so that a change is never rejected only because of a balance that the other
+     * change was about to correct.
+     */
+    private static List<Op> ops(LocalDate oldDate, BigDecimal undoOld, LocalDate newDate, BigDecimal applyNew) {
+        List<Op> ops = new ArrayList<>();
+        if (oldDate.equals(newDate)) {
+            ops.add(new Op(newDate, undoOld.add(applyNew)));
+        } else {
+            ops.add(new Op(oldDate, undoOld));
+            ops.add(new Op(newDate, applyNew));
+        }
+        ops.removeIf(op -> op.delta().signum() == 0);
+        ops.sort(Comparator.comparingInt((Op op) -> op.delta().signum()).reversed());
+        return ops;
+    }
+
+    private PortfolioTransaction find(long portfolioId, long id) {
+        return transactions.findById(id).filter(t -> t.getPortfolioId() == portfolioId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Transaction not found."));
+    }
+
+    private Currency cashCurrency(String code) {
+        Currency ccy = currencies.findById(code).orElseThrow(() -> bad("Unknown currency: " + code + "."));
+        if (ccy.isFund() || ccy.getMinorUnits() == null) throw bad(code + " cannot be used for cash.");
+        return ccy;
+    }
+
+    private static ResponseStatusException bad(String message) {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
+    }
+
+    private static String blankToNull(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
     }
 }

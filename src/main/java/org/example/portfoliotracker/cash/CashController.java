@@ -3,6 +3,7 @@ package org.example.portfoliotracker.cash;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -12,6 +13,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.time.LocalDate;
 
 @RestController
 @RequestMapping("/api/cash")
@@ -27,9 +30,12 @@ public class CashController {
     @GetMapping
     @Operation(summary = "Get a portfolio's cash balance and cash transactions",
             description = "The latest cash balance in each currency (empty if none) and the 100 most recent "
-                    + "deposits and withdrawals, newest first. 404 if the portfolio is not yours.")
-    public CashSummaryDto get(Authentication auth, @RequestParam long portfolioId) {
-        return cash.summary(auth.getName(), portfolioId);
+                    + "deposits and withdrawals, newest first. With asOfDate (yyyy-mm-dd), the balances are those in "
+                    + "force on that date. 404 if the portfolio is not yours.")
+    public CashSummaryDto get(Authentication auth, @RequestParam long portfolioId,
+                              @RequestParam(required = false)
+                              @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate asOfDate) {
+        return cash.summary(auth.getName(), portfolioId, asOfDate);
     }
 
     @PostMapping

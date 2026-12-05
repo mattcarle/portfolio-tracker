@@ -62,6 +62,19 @@ public class CashLedger {
         return newOnDate;
     }
 
+    /**
+     * Recalculates the running balance of every transaction of the portfolio in a currency, as the sum of the
+     * cash amounts up to and including it in the order they happened (by date, then id). Used after a
+     * transaction is edited or deleted.
+     */
+    public void recomputeRunningBalances(long portfolioId, String currency) {
+        BigDecimal running = BigDecimal.ZERO;
+        for (PortfolioTransaction t : transactions.findByPortfolioIdAndCurrencyOrderByDateAscIdAsc(portfolioId, currency)) {
+            running = running.add(t.getCashAmount());
+            t.setRunningBalance(running);
+        }
+    }
+
     private static void check(BigDecimal balance, String currency, LocalDate date) {
         if (balance.signum() < 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Insufficient " + currency

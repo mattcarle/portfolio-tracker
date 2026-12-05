@@ -23,4 +23,10 @@ public interface CashBalanceRepository extends JpaRepository<CashBalance, Long> 
             + "(select max(b2.asOfDate) from CashBalance b2 where b2.portfolioId = b.portfolioId "
             + "and b2.currency = b.currency) order by b.currency")
     List<CashBalance> findLatestPerCurrency(@Param("portfolioId") Long portfolioId);
+
+    /** For each currency a portfolio holds, the balance row in force on a date (none if it has none by then). */
+    @Query("select b from CashBalance b where b.portfolioId = :portfolioId and b.asOfDate = "
+            + "(select max(b2.asOfDate) from CashBalance b2 where b2.portfolioId = b.portfolioId "
+            + "and b2.currency = b.currency and b2.asOfDate <= :asOf) order by b.currency")
+    List<CashBalance> findLatestOnOrBefore(@Param("portfolioId") Long portfolioId, @Param("asOf") LocalDate asOf);
 }

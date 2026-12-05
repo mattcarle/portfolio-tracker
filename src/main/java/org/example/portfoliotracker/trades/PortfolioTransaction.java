@@ -85,6 +85,21 @@ public class PortfolioTransaction {
         this.runningBalance = runningBalance;
     }
 
+    /** Replaces the fields a user can edit (not the portfolio or security); the running balance is set separately. */
+    public void update(LocalDate date, LocalDate settlementDate, String type, BigDecimal quantity, BigDecimal price,
+                       String reference, BigDecimal cashAmount, String currency) {
+        this.date = date;
+        this.settlementDate = settlementDate;
+        this.type = type;
+        this.quantity = quantity;
+        this.price = price;
+        this.reference = reference;
+        this.cashAmount = cashAmount;
+        this.currency = currency;
+    }
+
+    public void setRunningBalance(BigDecimal runningBalance) { this.runningBalance = runningBalance; }
+
     public Long getId() { return id; }
     public Long getPortfolioId() { return portfolioId; }
     public LocalDate getDate() { return date; }

@@ -1,7 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { api, type Currency, type Security, type TransactionList, type TransactionType } from '../api';
-import { FormError } from '../components/ui';
+import { api, type Currency, type Security, type TransactionItem, type TransactionList, type TransactionType } from '../api';
+import { localeDate } from '../dates';
+import { BinIcon, PencilIcon } from '../components/icons';
+import { ConfirmDialog, FormError } from '../components/ui';
 import { usePortfolios } from '../PortfolioContext';
 
 const TYPES: { value: TransactionType; label: string }[] = [
@@ -48,6 +50,10 @@ export default function TransactionsPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  /** the transaction being edited in the form, if any */
+  const [editing, setEditing] = useState<TransactionItem | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<TransactionItem | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // the list
   const [list, setList] = useState<TransactionList | null>(null);
@@ -70,6 +76,8 @@ export default function TransactionsPage() {
     setList(null);
     setListCurrency(undefined);
     setNotice(null);
+    setEditing(null);
+    setActionError(null);
   }, [portfolioId]);
 
   useEffect(() => {
@@ -117,6 +125,53 @@ export default function TransactionsPage() {
     return null;
   }
 
+  function clearForm() {
+    setQuantity('');
+    setPrice('');
+    setAmountText('');
+    setReference('');
+    setSettlementDate('');
+    setCashCurrency('');
+  }
+
+  function startEdit(t: TransactionItem) {
+    setEditing(t);
+    setType(t.type);
+    setDate(t.date);
+    setSettlementDate(t.settlementDate ?? '');
+    setSecurityId(t.securityId === null ? '' : String(t.securityId));
+    setQuantity(t.quantity === null ? '' : String(Math.abs(t.quantity)));
+    setPrice(t.price === null ? '' : String(t.price));
+    setCashCurrency(t.currency);
+    setAmountText(String(Math.abs(t.amount)));
+    setReference(t.reference ?? '');
+    setError(null);
+    setNotice(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function cancelEdit() {
+    setEditing(null);
+    setDate(today());
+    clearForm();
+    setSecurityId('');
+    setError(null);
+  }
+
+  async function onDelete(t: TransactionItem) {
+    setConfirmDelete(null);
+    if (portfolioId === null) return;
+    setActionError(null);
+    try {
+      await api.deleteTransaction(portfolioId, t.id);
+      if (editing?.id === t.id) cancelEdit();
+      if (list?.transactions.length === 1) setListCurrency(undefined);   // that was the last one in this currency
+      setReload((n) => n + 1);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not delete the transaction.');
+    }
+  }
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     const message = problem();
@@ -126,6 +181,24 @@ export default function TransactionsPage() {
     setError(null);
     setNotice(null);
     try {
+      if (editing) {
+        await api.updateTransaction(portfolioId, editing.id, {
+          date,
+          settlementDate: settlementDate || null,
+          reference: reference.trim() || null,
+          ...(trade
+            ? { quantity: type === 'BUY' ? Number(quantity) : -Number(quantity), price: Number(price) }
+            : { amount: type === 'DEPOSIT' ? Number(amountText) : -Number(amountText), currency: depositCurrency }),
+        });
+        setEditing(null);
+        setDate(today());
+        clearForm();
+        setSecurityId('');
+        setNotice('Transaction updated.');
+        setListCurrency(currency);
+        setReload((n) => n + 1);
+        return;
+      }
       if (trade) {
         await api.createTrade({
           portfolioId,
@@ -148,10 +221,7 @@ export default function TransactionsPage() {
         });
       }
       setNotice(`${typeLabel(type)} recorded.`);
-      setQuantity('');
-      setPrice('');
-      setAmountText('');
-      setReference('');
+      clearForm();
       setListCurrency(currency);   // show the currency just used
       setReload((n) => n + 1);
     } catch (err) {
@@ -183,12 +253,13 @@ export default function TransactionsPage() {
 
       {ready && portfolioId !== null && (
         <form onSubmit={onSubmit} className="panel-card">
-          <h2>New transaction in {selected?.name}</h2>
+          <h2>{editing ? 'Edit transaction' : `New transaction in ${selected?.name}`}</h2>
           <div className="form-grid">
             <div className="field">
               <label htmlFor="tx-type">Transaction Type</label>
               <select id="tx-type" value={type} onChange={(e) => { setType(e.target.value as TransactionType); setError(null); }}>
-                {TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                {TYPES.filter((t) => !editing || isTrade(t.value) === isTrade(editing.type))
+                  .map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
               </select>
             </div>
 
@@ -207,9 +278,10 @@ export default function TransactionsPage() {
               <>
                 <div className="field">
                   <label htmlFor="tx-security">Security</label>
-                  <select id="tx-security" value={securityId} onChange={(e) => setSecurityId(e.target.value)}>
+                  <select id="tx-security" value={securityId} disabled={editing !== null}
+                          onChange={(e) => setSecurityId(e.target.value)}>
                     <option value="">Choose a security…</option>
-                    {securities.filter((s) => s.active).map((s) => (
+                    {securities.filter((s) => s.active || String(s.id) === securityId).map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name}{s.identifiers.symbol ? ` (${s.identifiers.symbol})` : ''}
                       </option>
@@ -266,9 +338,16 @@ export default function TransactionsPage() {
 
           <FormError message={error} />
           {notice && <p className="notice" role="status">{notice}</p>}
-          <button className="btn form-submit" type="submit" disabled={busy}>
-            {busy ? 'Please wait…' : 'Record transaction'}
-          </button>
+          <div className="inline-actions">
+            <button className="btn form-submit" type="submit" disabled={busy}>
+              {busy ? 'Please wait…' : editing ? 'Save changes' : 'Record transaction'}
+            </button>
+            {editing && (
+              <button className="btn secondary form-submit" type="button" disabled={busy} onClick={cancelEdit}>
+                Cancel
+              </button>
+            )}
+          </div>
         </form>
       )}
 
@@ -285,7 +364,7 @@ export default function TransactionsPage() {
               </div>
             )}
           </div>
-          <FormError message={listError} />
+          <FormError message={listError ?? actionError} />
           {!listError && list === null && <p className="muted">Loading…</p>}
           {list && list.transactions.length === 0 && <p className="muted">No Transactions</p>}
           {list && list.transactions.length > 0 && (
@@ -300,18 +379,18 @@ export default function TransactionsPage() {
                       <th>Security</th>
                       <th className="num">Quantity</th>
                       <th className="num">Price</th>
-                      <th>Currency</th>
                       <th className="num">Amount</th>
                       <th>Reference</th>
                       <th className="num">Balance</th>
+                      <th><span className="sr-only">Actions</span></th>
                     </tr>
                   </thead>
                   <tbody>
                     {list.transactions.map((t) => (
                       <tr key={t.id}>
                         <td>{typeLabel(t.type)}</td>
-                        <td className="nowrap">{t.date}</td>
-                        <td className="nowrap">{t.settlementDate ?? ''}</td>
+                        <td className="nowrap">{localeDate(t.date)}</td>
+                        <td className="nowrap">{t.settlementDate ? localeDate(t.settlementDate) : ''}</td>
                         <td>{t.securityName ?? ''}</td>
                         <td className="num">
                           {t.quantity === null ? '' : Math.abs(t.quantity).toLocaleString(undefined, { maximumFractionDigits: 6 })}
@@ -319,10 +398,22 @@ export default function TransactionsPage() {
                         <td className="num">
                           {t.price === null ? '' : t.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 })}
                         </td>
-                        <td>{t.currency}</td>
                         <td className="num nowrap">{fixed(t.amount, listDigits, true)}</td>
                         <td>{t.reference ?? ''}</td>
                         <td className="num nowrap">{fixed(t.runningBalance, listDigits)}</td>
+                        <td>
+                          <span className="tree-actions">
+                            <button type="button" className="icon-btn" onClick={() => startEdit(t)}
+                                    title="Edit transaction" aria-label={`Edit the ${typeLabel(t.type)} of ${localeDate(t.date)}`}>
+                              <PencilIcon />
+                            </button>
+                            <button type="button" className="icon-btn danger"
+                                    onClick={() => { setActionError(null); setConfirmDelete(t); }}
+                                    title="Delete transaction" aria-label={`Delete the ${typeLabel(t.type)} of ${localeDate(t.date)}`}>
+                              <BinIcon />
+                            </button>
+                          </span>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -333,6 +424,23 @@ export default function TransactionsPage() {
           )}
         </section>
       )}
+
+      <ConfirmDialog
+        open={confirmDelete !== null}
+        title="Delete transaction"
+        confirmLabel="Delete"
+        danger
+        onConfirm={() => { if (confirmDelete !== null) void onDelete(confirmDelete); }}
+        onCancel={() => setConfirmDelete(null)}
+      >
+        {confirmDelete && (
+          <p>
+            Delete the {typeLabel(confirmDelete.type).toLowerCase()} of {localeDate(confirmDelete.date)}
+            {confirmDelete.securityName ? ` (${confirmDelete.securityName})` : ''}? Holdings and cash balances will
+            be corrected. This cannot be undone.
+          </p>
+        )}
+      </ConfirmDialog>
     </main>
   );
 }

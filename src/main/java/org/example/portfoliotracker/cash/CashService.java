@@ -87,8 +87,17 @@ public class CashService {
      */
     @Transactional(readOnly = true)
     public CashSummaryDto summary(String username, long portfolioId) {
+        return summary(username, portfolioId, null);
+    }
+
+    /** As {@link #summary(String, long)}, but with the balances in force on {@code asOfDate} (null: the latest). */
+    @Transactional(readOnly = true)
+    public CashSummaryDto summary(String username, long portfolioId, LocalDate asOfDate) {
         portfolios.get(username, portfolioId);
-        List<CashSummaryDto.Balance> balances = cashBalances.findLatestPerCurrency(portfolioId).stream()
+        List<CashBalance> rows = asOfDate == null
+                ? cashBalances.findLatestPerCurrency(portfolioId)
+                : cashBalances.findLatestOnOrBefore(portfolioId, asOfDate);
+        List<CashSummaryDto.Balance> balances = rows.stream()
                 .map(b -> new CashSummaryDto.Balance(b.getAsOfDate(), b.getBalance(), b.getCurrency()))
                 .toList();
         List<CashDto> transactions = this.transactions

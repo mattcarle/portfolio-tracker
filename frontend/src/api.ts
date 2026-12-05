@@ -116,6 +116,21 @@ export interface CashTransaction {
   description: string | null;
 }
 
+export interface CashSummary {
+  balances: { asOfDate: string; amount: number; currency: string }[];
+  transactions: CashTransaction[];
+}
+
+export interface TransactionUpdate {
+  date: string;
+  settlementDate: string | null;
+  quantity?: number | null;
+  price?: number | null;
+  amount?: number | null;
+  currency?: string | null;
+  reference: string | null;
+}
+
 export type TransactionType = 'BUY' | 'SELL' | 'DEPOSIT' | 'WITHDRAWAL';
 
 /** A transaction as listed. Quantity is negative for a sell; security, quantity and price are null for cash. */
@@ -274,6 +289,14 @@ export const api = {
     request<TransactionList>('GET',
       `${API}/portfolios/${portfolioId}/transactions${currency ? `?currency=${encodeURIComponent(currency)}` : ''}`),
   listCurrencies: () => request<Currency[]>('GET', `${API}/currencies`),
+  /** The cash balance in each currency in force on the date (the latest if omitted). */
+  getCashBalances: (portfolioId: number, asOfDate?: string) =>
+    request<CashSummary>('GET', `${API}/cash?portfolioId=${portfolioId}${asOfDate ? `&asOfDate=${asOfDate}` : ''}`),
+  /** Trade: quantity (negative to sell) and price; cash: amount (negative to withdraw) and currency. */
+  updateTransaction: (portfolioId: number, id: number, input: TransactionUpdate) =>
+    request<TransactionItem>('PUT', `${API}/portfolios/${portfolioId}/transactions/${id}`, { json: input }),
+  deleteTransaction: (portfolioId: number, id: number) =>
+    request<void>('DELETE', `${API}/portfolios/${portfolioId}/transactions/${id}`),
   createTrade: (input: TradeInput) => request<TradeResult>('POST', `${API}/trades`, { json: input }),
   createCashTransaction: (input: CashInput) => request<CashTransaction>('POST', `${API}/cash`, { json: input }),
   createPortfolio: (input: PortfolioInput) => request<Portfolio>('POST', `${API}/portfolios`, { json: input }),

@@ -107,4 +107,84 @@ class TransactionServiceTest extends DatabaseTestSupport {
         newUser("someone-else");
         assertRejected(() -> transactionService.list("someone-else", pf, null), 404, "not found");
     }
+
+    long idOf(String type, String date) {
+        return transactionService.list(owner, pf, "GBP").transactions().stream()
+                .filter(t -> t.type().equals(type) && t.date().equals(day(date))).findFirst().orElseThrow().id();
+    }
+
+    String balances() {
+        return transactionService.list(owner, pf, "GBP").transactions().stream().map(TransactionDto::runningBalance)
+                .map(b -> b.stripTrailingZeros().toPlainString()).toList().toString();
+    }
+
+    @Test
+    void editingATradeCorrectsTheCashAndRunningBalances() {
+        deposit("2026-03-01", "1000", "GBP");
+        buy("2026-03-03", "10", "12.50");           // -125
+        deposit("2026-03-05", "50", "GBP");
+
+        TransactionDto edited = transactionService.update(owner, pf, idOf("BUY", "2026-03-03"),
+                new TransactionUpdateRequest(day("2026-03-04"), null, d("20"), d("10"), null, null, "R2"));
+
+        assertAmount(edited.amount(), "-200");
+        assertThat(edited.reference()).isEqualTo("R2");
+        assertThat(balances()).isEqualTo("[850, 800, 1000]");
+    }
+
+    @Test
+    void editingATradeIntoASaleFlipsItsType() {
+        deposit("2026-03-01", "1000", "GBP");
+        buy("2026-03-02", "10", "10");
+        buy("2026-03-03", "5", "10");
+
+        TransactionDto edited = transactionService.update(owner, pf, idOf("BUY", "2026-03-03"),
+                new TransactionUpdateRequest(day("2026-03-03"), null, d("-5"), d("12"), null, null, null));
+
+        assertThat(edited.type()).isEqualTo("SELL");
+        assertAmount(edited.amount(), "60");
+        assertThat(balances()).isEqualTo("[960, 900, 1000]");
+    }
+
+    @Test
+    void anEditThatWouldLeaveNegativeCashIsRejected() {
+        deposit("2026-03-01", "100", "GBP");
+        buy("2026-03-02", "5", "10");
+        long id = idOf("DEPOSIT", "2026-03-01");
+
+        assertRejected(() -> transactionService.update(owner, pf, id,
+                new TransactionUpdateRequest(day("2026-03-01"), null, null, null, d("40"), "GBP", null)),
+                400, "Insufficient GBP cash");
+        assertThat(balances()).isEqualTo("[50, 100]");
+    }
+
+    @Test
+    void deletingATradeRestoresTheCash() {
+        deposit("2026-03-01", "1000", "GBP");
+        buy("2026-03-03", "10", "12.50");
+
+        transactionService.delete(owner, pf, idOf("BUY", "2026-03-03"));
+
+        assertThat(balances()).isEqualTo("[1000]");
+    }
+
+    @Test
+    void deletingADepositThatPaysForATradeIsRejected() {
+        deposit("2026-03-01", "1000", "GBP");
+        buy("2026-03-03", "10", "12.50");
+        long id = idOf("DEPOSIT", "2026-03-01");
+
+        assertRejected(() -> transactionService.delete(owner, pf, id), 400, "Insufficient GBP cash");
+        assertThat(transactionService.list(owner, pf, "GBP").transactions()).hasSize(2);
+    }
+
+    @Test
+    void aTransactionOfAnotherPortfolioIsNotFound() {
+        deposit("2026-03-01", "1000", "GBP");
+        long id = idOf("DEPOSIT", "2026-03-01");
+        long other = newPortfolio(newUser("tx-other"));
+
+        assertRejected(() -> transactionService.delete("tx-other", other, id), 404, "not found");
+        assertRejected(() -> transactionService.delete(owner, pf, id + 1000), 404, "not found");
+    }
 }

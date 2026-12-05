@@ -1,7 +1,10 @@
 :root { --bg:#f4f6f8; --card:#fff; --text:#1d2733; --muted:#5b6b7b; --accent:#1f6feb; --err:#b42318; --ok:#067647; --line:#dde3ea; }
 @media (prefers-color-scheme: dark) {
   :root { --bg:#10151b; --card:#19212a; --text:#e6edf3; --muted:#9aa7b4; --accent:#58a6ff; --err:#ff8a80; --ok:#56d364; --line:#2b3641; }
+  /* the browser's calendar icon is dark: make it light so it shows on the dark inputs */
+  input[type="date"]::-webkit-calendar-picker-indicator { filter:invert(1); opacity:.85; }
 }
+input[type="date"]::-webkit-calendar-picker-indicator { cursor:pointer; }
 * { box-sizing: border-box; }
 body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui, sans-serif; }
 /* pages without the navigation bar: one card in the middle of the screen */
@@ -23,6 +26,8 @@ body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-u
 .toolbar label { margin:0 0 4px; }
 .toolbar select, .toolbar input { width:auto; min-width:12rem; }
 .toolbar .inline { display:flex; align-items:center; gap:12px; }
+.toolbar .check { display:flex; align-items:center; gap:8px; margin:8px 0 0; }
+.toolbar .check input { min-width:0; width:auto; margin:0; }
 .table-scroll { overflow-x:auto; }
 .nowrap { white-space:nowrap; }
 .gain { color:var(--ok); }
@@ -101,3 +106,5 @@ h3 { font-size:1rem; margin:18px 0 6px; }
 .list-header label { margin:0 8px 0 0; }
 .list-header select { width:auto; }
 .list-header .inline { display:flex; align-items:center; }
+.inline-actions { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+.sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
