@@ -108,3 +108,9 @@ h3 { font-size:1rem; margin:18px 0 6px; }
 .list-header .inline { display:flex; align-items:center; }
 .inline-actions { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
 .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+.tabs { display:flex; gap:4px; border-bottom:1px solid var(--line); margin:12px 0 4px; }
+.tab { padding:8px 16px; border:1px solid transparent; border-bottom:0; border-radius:8px 8px 0 0; background:transparent;
+       color:var(--muted); font:inherit; cursor:pointer; margin-bottom:-1px; }
+.tab:hover:not(:disabled) { color:var(--text); }
+.tab.active { color:var(--accent); background:var(--card); border-color:var(--line); border-bottom:1px solid var(--card); font-weight:600; }
+.tab:disabled:not(.active) { opacity:.5; cursor:not-allowed; }

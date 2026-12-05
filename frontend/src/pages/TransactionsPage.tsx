@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { api, type Currency, type Security, type SuggestedPrice, type TransactionItem, type TransactionList, type TransactionType } from '../api';
-import { localeDate } from '../dates';
+import { addWorkingDays, localeDate } from '../dates';
 import { BinIcon, PencilIcon } from '../components/icons';
 import { ConfirmDialog, FormError } from '../components/ui';
 import { usePortfolios } from '../PortfolioContext';
@@ -11,6 +11,15 @@ const TYPES: { value: TransactionType; label: string }[] = [
   { value: 'SELL', label: 'Sell' },
   { value: 'DEPOSIT', label: 'Deposit' },
   { value: 'WITHDRAWAL', label: 'Withdrawal' },
+];
+
+type Tab = 'trade' | 'cash' | 'transfer' | 'dividend';
+
+const TABS: { value: Tab; label: string }[] = [
+  { value: 'trade', label: 'Trade' },
+  { value: 'cash', label: 'Cash' },
+  { value: 'transfer', label: 'Transfer' },
+  { value: 'dividend', label: 'Dividend' },
 ];
 
 const typeLabel = (t: TransactionType) => TYPES.find((x) => x.value === t)?.label ?? t;
@@ -38,9 +47,12 @@ export default function TransactionsPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   // the form
+  const [tab, setTab] = useState<Tab>('trade');
   const [type, setType] = useState<TransactionType>('BUY');
   const [date, setDate] = useState(today);
   const [settlementDate, setSettlementDate] = useState('');
+  /** true once the user has set the settlement date (or cleared it), so it no longer follows the date */
+  const [settlementTyped, setSettlementTyped] = useState(false);
   const [securityId, setSecurityId] = useState('');
   const [quantity, setQuantity] = useState('');
   const [price, setPrice] = useState('');
@@ -94,6 +106,12 @@ export default function TransactionsPage() {
   }, [portfolioId, listCurrency, reload]);
 
   const trade = isTrade(type);
+
+  // the settlement date defaults to 2 working days after a trade, and to the date itself for cash
+  useEffect(() => {
+    if (editing || settlementTyped || !date) return;
+    setSettlementDate(tab === 'cash' ? date : addWorkingDays(date, 2));
+  }, [editing, settlementTyped, settlementDate, date, tab]);
 
   // a new trade: suggest the price of the chosen security on the date, unless the user has typed one
   useEffect(() => {
@@ -150,14 +168,24 @@ export default function TransactionsPage() {
     setAmountText('');
     setReference('');
     setSettlementDate('');
+    setSettlementTyped(false);
     setCashCurrency('');
+  }
+
+  function chooseTab(next: Tab) {
+    setTab(next);
+    setType(next === 'cash' ? 'DEPOSIT' : 'BUY');   // the first type of the tab
+    setError(null);
+    setNotice(null);
   }
 
   function startEdit(t: TransactionItem) {
     setEditing(t);
+    setTab(isTrade(t.type) ? 'trade' : 'cash');
     setType(t.type);
     setDate(t.date);
     setSettlementDate(t.settlementDate ?? '');
+    setSettlementTyped(true);
     setSecurityId(t.securityId === null ? '' : String(t.securityId));
     setQuantity(t.quantity === null ? '' : String(Math.abs(t.quantity)));
     setPrice(t.price === null ? '' : String(t.price));
@@ -254,6 +282,29 @@ export default function TransactionsPage() {
   const listDigits = currencies.find((c) => c.code === list?.currency)?.minorUnits ?? 2;
   const ready = portfolios !== null && securities !== null;
 
+  const currencyField = (
+    <div className="field">
+      <label htmlFor="tx-currency">Currency</label>
+      {trade ? (
+        <input id="tx-currency" value={currency} readOnly placeholder="From the security" />
+      ) : (
+        <select id="tx-currency" value={depositCurrency} onChange={(e) => setCashCurrency(e.target.value)}>
+          <option value="">Choose a currency…</option>
+          {currencies.map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
+        </select>
+      )}
+    </div>
+  );
+
+  const amountField = (
+    <div className="field">
+      <label htmlFor="tx-amount">Amount</label>
+      <input id="tx-amount" value={amount} readOnly={trade} inputMode="decimal" maxLength={21}
+             placeholder={trade ? 'Quantity × price' : '0.00'}
+             onChange={(e) => setAmountText(e.target.value)} />
+    </div>
+  );
+
   return (
     <main className="page">
       <h1>Transactions</h1>
@@ -274,28 +325,34 @@ export default function TransactionsPage() {
       {ready && portfolioId !== null && (
         <form onSubmit={onSubmit} className="panel-card">
           <h2>{editing ? 'Edit transaction' : `New transaction in ${selected?.name}`}</h2>
+          <div className="tabs" role="tablist" aria-label="Transaction kind">
+            {TABS.map((t) => (
+              <button key={t.value} type="button" role="tab" id={`tab-${t.value}`} aria-selected={tab === t.value}
+                      className={tab === t.value ? 'tab active' : 'tab'}
+                      disabled={editing !== null && tab !== t.value}
+                      onClick={() => chooseTab(t.value)}>
+                {t.label}
+              </button>
+            ))}
+          </div>
+          {tab !== 'trade' && tab !== 'cash' ? (
+            <p className="muted" role="tabpanel" aria-labelledby={`tab-${tab}`}>
+              {TABS.find((t) => t.value === tab)?.label} transactions are not available yet.
+            </p>
+          ) : (
+          <div role="tabpanel" aria-labelledby={`tab-${tab}`}>
           <div className="form-grid">
             <div className="field">
               <label htmlFor="tx-type">Transaction Type</label>
               <select id="tx-type" value={type} onChange={(e) => { setType(e.target.value as TransactionType); setError(null); }}>
-                {TYPES.filter((t) => !editing || isTrade(t.value) === isTrade(editing.type))
+                {TYPES.filter((t) => isTrade(t.value) === (tab === 'trade'))
                   .map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
               </select>
             </div>
 
-            <div className="field">
-              <label htmlFor="tx-date">Date</label>
-              <input id="tx-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-            </div>
-
-            <div className="field">
-              <label htmlFor="tx-settlement">Settlement Date (optional)</label>
-              <input id="tx-settlement" type="date" value={settlementDate} min={date}
-                     onChange={(e) => setSettlementDate(e.target.value)} />
-            </div>
+            {!trade && <>{currencyField}{amountField}</>}
 
             {trade && (
-              <>
                 <div className="field">
                   <label htmlFor="tx-security">Security</label>
                   <select id="tx-security" value={securityId} disabled={editing !== null}
@@ -315,7 +372,21 @@ export default function TransactionsPage() {
                     <p className="muted">Your watchlist is empty. <Link to="/securities">Add a security</Link> first.</p>
                   )}
                 </div>
+            )}
 
+            <div className="field">
+              <label htmlFor="tx-date">Date</label>
+              <input id="tx-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+            </div>
+
+            <div className="field">
+              <label htmlFor="tx-settlement">Settlement Date</label>
+              <input id="tx-settlement" type="date" value={settlementDate} min={date}
+                     onChange={(e) => { setSettlementDate(e.target.value); setSettlementTyped(true); }} />
+            </div>
+
+            {trade && (
+              <>
                 <div className="field">
                   <label htmlFor="tx-quantity">Quantity</label>
                   <input id="tx-quantity" value={quantity} inputMode="decimal" maxLength={21} placeholder="0"
@@ -336,24 +407,7 @@ export default function TransactionsPage() {
               </>
             )}
 
-            <div className="field">
-              <label htmlFor="tx-currency">Currency</label>
-              {trade ? (
-                <input id="tx-currency" value={currency} readOnly placeholder="From the security" />
-              ) : (
-                <select id="tx-currency" value={depositCurrency} onChange={(e) => setCashCurrency(e.target.value)}>
-                  <option value="">Choose a currency…</option>
-                  {currencies.map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
-                </select>
-              )}
-            </div>
-
-            <div className="field">
-              <label htmlFor="tx-amount">Amount</label>
-              <input id="tx-amount" value={amount} readOnly={trade} inputMode="decimal" maxLength={21}
-                     placeholder={trade ? 'Quantity × price' : '0.00'}
-                     onChange={(e) => setAmountText(e.target.value)} />
-            </div>
+            {trade && <>{amountField}{currencyField}</>}
 
             <div className="field">
               <label htmlFor="tx-reference">Reference (optional)</label>
@@ -373,6 +427,8 @@ export default function TransactionsPage() {
               </button>
             )}
           </div>
+          </div>
+          )}
         </form>
       )}
 
