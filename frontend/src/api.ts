@@ -98,9 +98,11 @@ export interface Holding {
 export interface CashInput {
   portfolioId: number;
   date: string; // ISO date
+  settlementDate?: string | null;
   amount: number; // positive = deposit, negative = withdrawal
   currency: string;
   description?: string | null;
+  reference?: string | null;
 }
 
 export interface CashTransaction {
@@ -119,6 +121,35 @@ export interface CashSummary {
   balances: { asOfDate: string; amount: number; currency: string }[];
   /** most recent deposits and withdrawals (any currency), newest first; cashBalance is the balance after each */
   transactions: CashTransaction[];
+}
+
+export type TransactionType = 'BUY' | 'SELL' | 'DEPOSIT' | 'WITHDRAWAL';
+
+/** A transaction as listed. Quantity is negative for a sell; security, quantity and price are null for cash. */
+export interface TransactionItem {
+  id: number;
+  type: TransactionType;
+  date: string;
+  settlementDate: string | null;
+  securityId: number | null;
+  securityName: string | null;
+  quantity: number | null;
+  price: number | null;
+  currency: string;
+  /** signed change to cash: negative for a buy or withdrawal */
+  amount: number;
+  reference: string | null;
+  /** cash balance in `currency` after this transaction */
+  runningBalance: number;
+}
+
+/** A portfolio's transactions in one currency, newest first. */
+export interface TransactionList {
+  /** the currency listed; null if the portfolio has no transactions */
+  currency: string | null;
+  /** every currency the portfolio has transactions in */
+  currencies: string[];
+  transactions: TransactionItem[];
 }
 
 export interface Currency {
@@ -246,6 +277,10 @@ export const api = {
   /** Without asOfDate: every holding period, unvalued. With it: the holdings in force on that date, valued. */
   listHoldings: (portfolioId: number, asOfDate?: string) =>
     request<Holding[]>('GET', `${API}/portfolios/${portfolioId}/holdings${asOfDate ? `?asOfDate=${asOfDate}` : ''}`),
+  /** The most recent transactions in one currency (default: the currency of the latest transaction). */
+  listTransactions: (portfolioId: number, currency?: string) =>
+    request<TransactionList>('GET',
+      `${API}/portfolios/${portfolioId}/transactions${currency ? `?currency=${encodeURIComponent(currency)}` : ''}`),
   listCurrencies: () => request<Currency[]>('GET', `${API}/currencies`),
   getCash: (portfolioId: number) => request<CashSummary>('GET', `${API}/cash?portfolioId=${portfolioId}`),
   createTrade: (input: TradeInput) => request<TradeResult>('POST', `${API}/trades`, { json: input }),

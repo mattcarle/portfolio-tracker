@@ -57,6 +57,9 @@ public class CashService {
         if (amount.signum() == 0) {
             throw bad("Amount cannot be zero.");
         }
+        if (req.settlementDate() != null && req.settlementDate().isBefore(date)) {
+            throw bad("The settlement date cannot be before the date.");
+        }
         // precision follows the currency's minor units (2 for USD, 0 for JPY, 3 for KWD, ...)
         int decimals = ccy.getMinorUnits();
         if (amount.stripTrailingZeros().scale() > decimals) {
@@ -72,8 +75,9 @@ public class CashService {
 
         String description = req.description() == null || req.description().isBlank() ? null : req.description().trim();
         String type = amount.signum() > 0 ? PortfolioTransaction.TYPE_DEPOSIT : PortfolioTransaction.TYPE_WITHDRAWAL;
+        String reference = req.reference() == null || req.reference().isBlank() ? null : req.reference().trim();
         PortfolioTransaction tx = transactions.saveAndFlush(new PortfolioTransaction(req.portfolioId(), date, null,
-                null, type, description, null, null, null, amount, currency, newBalance));
+                req.settlementDate(), type, description, null, null, reference, amount, currency, newBalance));
         return new CashDto(tx.getId(), req.portfolioId(), date, type, amount, currency, newBalance, description);
     }
 

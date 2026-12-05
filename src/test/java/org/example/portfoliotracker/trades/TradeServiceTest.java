@@ -29,7 +29,7 @@ class TradeServiceTest extends DatabaseTestSupport {
     }
 
     void moveCash(String date, String amount, String currency) {
-        cash.create(owner, new CashRequest(pf, LocalDate.parse(date), d(amount), currency, null));
+        cash.create(owner, new CashRequest(pf, LocalDate.parse(date), d(amount), currency, null, null, null));
     }
 
     TradeDto trade(Security security, String date, String quantity, String price) {

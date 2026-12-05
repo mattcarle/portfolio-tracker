@@ -3,8 +3,9 @@ import { Link } from 'react-router-dom';
 import { api, type Currency, type Holding, type Portfolio } from '../api';
 import { PencilIcon } from '../components/icons';
 import { FormError } from '../components/ui';
-
-const SELECTED_KEY = 'selectedPortfolioId';
+import {
+  getSelectedPortfolioId, hierarchy, indentedName, leafIdsUnder, setSelectedPortfolioId,
+} from '../portfolios';
 
 /** Today's date in the browser's time zone, as yyyy-mm-dd. */
 function today(): string {
@@ -24,38 +25,6 @@ function Chevron({ direction }: { direction: 'left' | 'right' }) {
       <path d={direction === 'left' ? 'M15 18l-6-6 6-6' : 'M9 18l6-6-6-6'} />
     </svg>
   );
-}
-
-// ---- portfolios -------------------------------------------------------------------------------------------------
-
-interface Entry {
-  portfolio: Portfolio;
-  depth: number;
-}
-
-/** The portfolios depth first, by name within each parent (a portfolio whose parent is missing counts as top level). */
-function hierarchy(portfolios: Portfolio[]) {
-  const ids = new Set(portfolios.map((p) => p.id));
-  const childrenOf = new Map<number, Portfolio[]>();
-  for (const p of [...portfolios].sort((a, b) => a.name.localeCompare(b.name))) {
-    const key = p.parentId !== null && ids.has(p.parentId) ? p.parentId : 0;
-    childrenOf.set(key, [...(childrenOf.get(key) ?? []), p]);
-  }
-  const entries: Entry[] = [];
-  const walk = (parentId: number, depth: number) => {
-    for (const p of childrenOf.get(parentId) ?? []) {
-      entries.push({ portfolio: p, depth });
-      walk(p.id, depth + 1);
-    }
-  };
-  walk(0, 0);
-  return { entries, childrenOf };
-}
-
-/** Ids of the portfolios that hold securities (those with no sub-portfolios) at or beneath this one. */
-function leafIdsUnder(id: number, childrenOf: Map<number, Portfolio[]>): number[] {
-  const kids = childrenOf.get(id);
-  return kids ? kids.flatMap((k) => leafIdsUnder(k.id, childrenOf)) : [id];
 }
 
 // ---- rows -------------------------------------------------------------------------------------------------------
@@ -229,10 +198,7 @@ function HoldingsTable({ rows, digits }: { rows: Row[]; digits: number }) {
 export default function PortfoliosPage() {
   const [portfolios, setPortfolios] = useState<Portfolio[] | null>(null);
   const [currencies, setCurrencies] = useState<Currency[]>([]);
-  const [selectedId, setSelectedId] = useState<number | null>(() => {
-    const saved = Number(localStorage.getItem(SELECTED_KEY));
-    return saved > 0 ? saved : null;
-  });
+  const [selectedId, setSelectedId] = useState<number | null>(getSelectedPortfolioId);
   const [asOf, setAsOf] = useState(today);
   const [holdings, setHoldings] = useState<Holding[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -266,7 +232,7 @@ export default function PortfoliosPage() {
 
   function select(id: number) {
     setSelectedId(id);
-    localStorage.setItem(SELECTED_KEY, String(id));
+    setSelectedPortfolioId(id);
   }
 
   // holdings grouped by currency, in order of currency code
@@ -295,10 +261,8 @@ export default function PortfoliosPage() {
             <label htmlFor="portfolio">Portfolio</label>
             <div className="inline">
               <select id="portfolio" value={selected?.id ?? ''} onChange={(e) => select(Number(e.target.value))}>
-                {entries.map(({ portfolio, depth }) => (
-                  <option key={portfolio.id} value={portfolio.id}>
-                    {'    '.repeat(depth)}{portfolio.name}{portfolio.active ? '' : ' (inactive)'}
-                  </option>
+                {entries.map((entry) => (
+                  <option key={entry.portfolio.id} value={entry.portfolio.id}>{indentedName(entry)}</option>
                 ))}
               </select>
               <Link to="/portfolios/manage" className="icon-link" title="Manage Portfolios" aria-label="Manage Portfolios">

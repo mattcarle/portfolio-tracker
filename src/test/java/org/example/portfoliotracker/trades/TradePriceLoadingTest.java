@@ -39,7 +39,7 @@ class TradePriceLoadingTest extends DatabaseTestSupport {
     void setUp() {
         pf = newPortfolio(newUser(owner));
         alpha = newSecurity("Alpha", "GBP");
-        cash.create(owner, new CashRequest(pf, tradeDate.minusDays(1), d("1000"), "GBP", null));
+        cash.create(owner, new CashRequest(pf, tradeDate.minusDays(1), d("1000"), "GBP", null, null, null));
     }
 
     TradeDto trade(String quantity) {

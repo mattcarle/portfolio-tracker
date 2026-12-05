@@ -90,3 +90,13 @@ h3 { font-size:1rem; margin:18px 0 6px; }
 .icon-btn.danger:hover:not(:disabled), .icon-btn.danger:focus-visible { background:var(--err); color:#fff; }
 .icon-btn { display:inline-flex; align-items:center; justify-content:center; }
 .icon-btn.danger:disabled { border-color:var(--line); color:var(--muted); background:transparent; }
+.panel-card { background:var(--card); padding:20px 24px; border-radius:12px; box-shadow:0 2px 12px rgba(0,0,0,.12); margin-bottom:24px; }
+.panel-card h2 { margin-top:0; }
+.form-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:0 20px; }
+.form-grid .field label { margin:12px 0 4px; }
+.form-grid .field .muted { margin:4px 0 0; font-size:.85rem; }
+.form-submit { width:auto; min-width:12rem; margin-top:20px; }
+.list-header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px 24px; }
+.list-header label { margin:0 8px 0 0; }
+.list-header select { width:auto; }
+.list-header .inline { display:flex; align-items:center; }

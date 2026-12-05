@@ -25,7 +25,7 @@ class CashServiceTest extends DatabaseTestSupport {
     }
 
     CashDto move(String date, String amount, String currency) {
-        return cash.create(owner, new CashRequest(pf, LocalDate.parse(date), d(amount), currency, null));
+        return cash.create(owner, new CashRequest(pf, LocalDate.parse(date), d(amount), currency, null, null, null));
     }
 
     Runnable moving(String date, String amount, String currency) {
@@ -33,9 +33,26 @@ class CashServiceTest extends DatabaseTestSupport {
     }
 
     @Test
+    void storesTheSettlementDateAndReference() {
+        cash.create(owner, new CashRequest(pf, LocalDate.parse("2026-02-01"), d("10"), "GBP", null,
+                LocalDate.parse("2026-02-03"), "  REF-9 "));
+
+        Map<String, Object> row = transactions(pf).get(0);
+        assertThat(row.get("settlement_date").toString()).isEqualTo("2026-02-03");
+        assertThat(row.get("reference")).isEqualTo("REF-9");
+    }
+
+    @Test
+    void rejectsASettlementDateBeforeTheDate() {
+        assertRejected(() -> cash.create(owner, new CashRequest(pf, LocalDate.parse("2026-02-05"), d("10"), "GBP",
+                null, LocalDate.parse("2026-02-01"), null)), 400, "settlement date");
+        assertThat(transactions(pf)).isEmpty();
+    }
+
+    @Test
     void depositRecordsATransactionAndABalance() {
         CashDto result = cash.create(owner,
-                new CashRequest(pf, LocalDate.parse("2026-02-01"), d("250.50"), "usd", "  Salary  "));
+                new CashRequest(pf, LocalDate.parse("2026-02-01"), d("250.50"), "usd", "  Salary  ", null, null));
 
         assertThat(result.type()).isEqualTo("DEPOSIT");
         assertThat(result.currency()).isEqualTo("USD");
@@ -171,7 +188,7 @@ class CashServiceTest extends DatabaseTestSupport {
     void anotherUsersPortfolioIsNotFound() {
         newUser("someone-else");
         assertRejected(() -> cash.create("someone-else",
-                new CashRequest(pf, LocalDate.parse("2026-02-01"), d("10"), "USD", null)), 404, "not found");
+                new CashRequest(pf, LocalDate.parse("2026-02-01"), d("10"), "USD", null, null, null)), 404, "not found");
         assertRejected(() -> cash.summary("someone-else", pf), 404, "not found");
         assertThat(transactions(pf)).isEmpty();
     }

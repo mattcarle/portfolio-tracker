@@ -88,7 +88,12 @@ public class PortfolioTransaction {
     public Long getId() { return id; }
     public Long getPortfolioId() { return portfolioId; }
     public LocalDate getDate() { return date; }
+    public Long getSecurityId() { return securityId; }
+    public LocalDate getSettlementDate() { return settlementDate; }
     public String getType() { return type; }
+    public BigDecimal getQuantity() { return quantity; }
+    public BigDecimal getPrice() { return price; }
+    public String getReference() { return reference; }
     public String getDescription() { return description; }
     public BigDecimal getCashAmount() { return cashAmount; }
     public String getCurrency() { return currency; }

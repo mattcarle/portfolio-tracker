@@ -31,6 +31,14 @@ public interface TransactionRepository extends JpaRepository<PortfolioTransactio
     List<PortfolioTransaction> findTop100ByPortfolioIdAndTypeInOrderByDateDescIdDesc(
             Long portfolioId, Collection<String> types);
 
+    /** The 500 most recent transactions in a portfolio in one currency, newest first. */
+    List<PortfolioTransaction> findTop500ByPortfolioIdAndCurrencyOrderByDateDescIdDesc(Long portfolioId, String currency);
+
+    /** The currencies a portfolio has transactions in, the one with the most recent transaction first. */
+    @Query("select t.currency from PortfolioTransaction t where t.portfolioId = :portfolioId and t.currency is not null "
+            + "group by t.currency order by max(t.date) desc, max(t.id) desc")
+    List<String> findCurrencies(@Param("portfolioId") Long portfolioId);
+
     /** Adds amount to the running balance of the portfolio's transactions in a currency dated after a date. */
     @Modifying(flushAutomatically = true)
     @Query("update PortfolioTransaction t set t.runningBalance = t.runningBalance + :amount "
