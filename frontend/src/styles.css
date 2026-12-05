@@ -114,3 +114,5 @@ h3 { font-size:1rem; margin:18px 0 6px; }
 .tab:hover:not(:disabled) { color:var(--text); }
 .tab.active { color:var(--accent); background:var(--card); border-color:var(--line); border-bottom:1px solid var(--card); font-weight:600; }
 .tab:disabled:not(.active) { opacity:.5; cursor:not-allowed; }
+.lookup-dialog { width:min(960px, calc(100vw - 32px)); }
+.lookup-dialog .btn { margin-top:0; width:auto; min-width:8rem; }

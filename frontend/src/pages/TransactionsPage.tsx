@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { api, type Currency, type Security, type SuggestedPrice, type TransactionItem, type TransactionList, type TransactionType } from '../api';
 import { addWorkingDays, localeDate } from '../dates';
 import { BinIcon, PencilIcon } from '../components/icons';
+import SecurityLookupDialog from '../components/SecurityLookupDialog';
 import { ConfirmDialog, FormError } from '../components/ui';
 import { usePortfolios } from '../PortfolioContext';
 
@@ -13,6 +14,8 @@ const TYPES: { value: TransactionType; label: string }[] = [
   { value: 'WITHDRAWAL', label: 'Withdrawal' },
 ];
 
+type TradeField = 'quantity' | 'price' | 'amount';
+
 type Tab = 'trade' | 'cash' | 'transfer' | 'dividend';
 
 const TABS: { value: Tab; label: string }[] = [
@@ -21,6 +24,29 @@ const TABS: { value: Tab; label: string }[] = [
   { value: 'transfer', label: 'Transfer' },
   { value: 'dividend', label: 'Dividend' },
 ];
+
+/** The value of the Security drop-down's entry that opens the security lookup. */
+const NEW_SECURITY = 'new';
+
+const TRADE_FIELDS: TradeField[] = ['quantity', 'price', 'amount'];
+
+const NUMBER_RE = /^\d+(\.\d+)?$/;
+
+/** A number with at most 6 decimal places, without trailing zeros. */
+function trimmed(n: number): string {
+  return n.toFixed(6).replace(/\.?0+$/, '');
+}
+
+/** The trade field that is not given, worked out from the other two ('' if they are not both usable). */
+function derive(field: TradeField, given: Record<TradeField, string>, minorUnits: number): string {
+  const num = (f: TradeField) => (NUMBER_RE.test(given[f].trim()) ? Number(given[f]) : null);
+  const q = num('quantity');
+  const p = num('price');
+  const a = num('amount');
+  if (field === 'amount') return q !== null && p !== null ? (q * p).toFixed(minorUnits) : '';
+  if (field === 'quantity') return a !== null && p !== null && p > 0 ? trimmed(a / p) : '';
+  return a !== null && q !== null && q > 0 ? trimmed(a / q) : '';
+}
 
 const typeLabel = (t: TransactionType) => TYPES.find((x) => x.value === t)?.label ?? t;
 const isTrade = (t: TransactionType) => t === 'BUY' || t === 'SELL';
@@ -61,12 +87,19 @@ export default function TransactionsPage() {
   const [suggestion, setSuggestion] = useState<SuggestedPrice | null>(null);
   const [cashCurrency, setCashCurrency] = useState('');
   const [amountText, setAmountText] = useState('');
+  /** the amount of a trade, as typed (a cash amount is amountText) */
+  const [tradeAmount, setTradeAmount] = useState('');
+  /** the trade fields the user edited last, the most recent last (at most 2); the third is worked out from them */
+  /** bumped to look the suggested price up again (after a transaction is recorded) */
+  const [suggestAgain, setSuggestAgain] = useState(0);
+  const [edited, setEdited] = useState<TradeField[]>([]);
   const [reference, setReference] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   /** the transaction being edited in the form, if any */
   const [editing, setEditing] = useState<TransactionItem | null>(null);
+  const [lookingUp, setLookingUp] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<TransactionItem | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -75,6 +108,8 @@ export default function TransactionsPage() {
   const [listCurrency, setListCurrency] = useState<string | undefined>(undefined);
   const [listError, setListError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
+  /** the portfolio's current cash balance in each currency */
+  const [cashBalances, setCashBalances] = useState<Map<string, number>>(new Map());
 
   useEffect(() => {
     const failed = (what: string) => (e: unknown) => setLoadError(e instanceof Error ? e.message : `Could not load ${what}.`);
@@ -107,13 +142,24 @@ export default function TransactionsPage() {
 
   const trade = isTrade(type);
 
+  // the cash balances, reloaded when a transaction has been recorded, edited or deleted
+  useEffect(() => {
+    setCashBalances(new Map());
+    if (portfolioId === null) return;
+    let stale = false;
+    api.getCashBalances(portfolioId)
+      .then((c) => { if (!stale) setCashBalances(new Map(c.balances.map((b) => [b.currency, b.amount]))); })
+      .catch(() => { /* the balance is only a hint */ });
+    return () => { stale = true; };
+  }, [portfolioId, reload]);
+
   // the settlement date defaults to 2 working days after a trade, and to the date itself for cash
   useEffect(() => {
     if (editing || settlementTyped || !date) return;
     setSettlementDate(tab === 'cash' ? date : addWorkingDays(date, 2));
   }, [editing, settlementTyped, settlementDate, date, tab]);
 
-  // a new trade: suggest the price of the chosen security on the date, unless the user has typed one
+  // a new trade: fill in the price of the chosen security on the date whenever either changes
   useEffect(() => {
     setSuggestion(null);
     if (editing || !trade || !securityId || !date) return;
@@ -122,22 +168,47 @@ export default function TransactionsPage() {
       .then((s) => {
         if (stale) return;
         setSuggestion(s);
-        if (!priceTyped) setPrice(String(s.price));
+        setPrice(String(s.price));
+        setPriceTyped(false);
+        // the suggested price is one of the givens again: keep the quantity (else the latest other field)
+        setEdited((prev) => {
+          const rest = prev.filter((f) => f !== 'price');
+          return rest.includes('quantity') ? ['quantity'] : rest.slice(-1);
+        });
       })
       .catch(() => { /* no suggestion: the price is entered by hand */ });
     return () => { stale = true; };
-  }, [editing, trade, securityId, date, priceTyped]);
+  }, [editing, trade, securityId, date, suggestAgain]);
   const security = trade ? securities?.find((s) => String(s.id) === securityId) ?? null : null;
   // a deposit or withdrawal is in the chosen currency, by default the one being listed
   const depositCurrency = cashCurrency || list?.currency || '';
   const currency = trade ? security?.currency ?? '' : depositCurrency;
   const minorUnits = currencies.find((c) => c.code === currency)?.minorUnits ?? 2;
 
-  const quantityOk = QUANTITY_RE.test(quantity.trim()) && Number(quantity) > 0;
-  const priceOk = QUANTITY_RE.test(price.trim());
-  // for a buy or sell the amount is the value of the trade, as the server will round it
-  const tradeValue = quantityOk && priceOk && security?.currency ? Number(quantity) * Number(price) : null;
-  const amount = trade ? (tradeValue === null ? '' : fixed(tradeValue, minorUnits)) : amountText;
+  // Quantity, price and amount of a trade: given two of them, the third is worked out. The two the user edited last
+  // are the givens; a suggested price counts as one while the user has edited at most one other field.
+  const givens: TradeField[] = edited.length < 2 && !edited.includes('price') && price.trim() !== '' && !priceTyped
+    ? [...edited, 'price'] : edited;
+  const derived = givens.length === 2 ? TRADE_FIELDS.find((f) => !givens.includes(f)) ?? null : null;
+  const typed = { quantity, price, amount: tradeAmount };
+  const effective = { ...typed };
+  if (derived) effective[derived] = derive(derived, typed, minorUnits);
+  const effQuantity = effective.quantity;
+  const effPrice = effective.price;
+
+  const quantityOk = QUANTITY_RE.test(effQuantity.trim()) && Number(effQuantity) > 0;
+  const priceOk = QUANTITY_RE.test(effPrice.trim());
+  // for a buy or sell the amount is the value of the trade
+  const tradeValue = AMOUNT_RE.test(effective.amount.trim()) ? Number(effective.amount) : null;
+  const amount = trade ? effective.amount : amountText;
+
+  /** The user edits a trade field: it becomes one of the two givens. */
+  function editTradeField(field: TradeField, value: string) {
+    if (field === 'quantity') setQuantity(value);
+    else if (field === 'price') { setPrice(value); setPriceTyped(true); }
+    else setTradeAmount(value);
+    setEdited((prev) => [...prev.filter((f) => f !== field), field].slice(-2));
+  }
 
   /** What is wrong with the form, or null. */
   function problem(): string | null {
@@ -149,6 +220,7 @@ export default function TransactionsPage() {
       if (!security.currency) return 'This security has no currency, so it cannot be traded.';
       if (!quantityOk) return 'Enter a quantity greater than zero (up to 6 decimal places).';
       if (!priceOk) return 'Enter a price of zero or more (up to 6 decimal places).';
+      if (!AMOUNT_RE.test(effective.amount.trim())) return 'Enter the amount of the trade.';
       return null;
     }
     if (!depositCurrency) return 'Choose a currency.';
@@ -165,6 +237,9 @@ export default function TransactionsPage() {
     setQuantity('');
     setPrice('');
     setPriceTyped(false);
+    setTradeAmount('');
+    setEdited([]);
+    setSuggestAgain((n) => n + 1);
     setAmountText('');
     setReference('');
     setSettlementDate('');
@@ -190,6 +265,8 @@ export default function TransactionsPage() {
     setQuantity(t.quantity === null ? '' : String(Math.abs(t.quantity)));
     setPrice(t.price === null ? '' : String(t.price));
     setPriceTyped(true);
+    setTradeAmount('');
+    setEdited(['quantity', 'price']);   // the amount follows from them
     setCashCurrency(t.currency);
     setAmountText(String(Math.abs(t.amount)));
     setReference(t.reference ?? '');
@@ -235,7 +312,7 @@ export default function TransactionsPage() {
           settlementDate: settlementDate || null,
           reference: reference.trim() || null,
           ...(trade
-            ? { quantity: type === 'BUY' ? Number(quantity) : -Number(quantity), price: Number(price) }
+            ? { quantity: type === 'BUY' ? Number(effQuantity) : -Number(effQuantity), price: Number(effPrice) }
             : { amount: type === 'DEPOSIT' ? Number(amountText) : -Number(amountText), currency: depositCurrency }),
         });
         setEditing(null);
@@ -253,8 +330,8 @@ export default function TransactionsPage() {
           securityId: security!.id,
           date,
           settlementDate: settlementDate || null,
-          quantity: type === 'BUY' ? Number(quantity) : -Number(quantity),
-          price: Number(price),
+          quantity: type === 'BUY' ? Number(effQuantity) : -Number(effQuantity),
+          price: Number(effPrice),
           description: null,
           reference: reference.trim() || null,
         });
@@ -282,6 +359,8 @@ export default function TransactionsPage() {
   const listDigits = currencies.find((c) => c.code === list?.currency)?.minorUnits ?? 2;
   const ready = portfolios !== null && securities !== null;
 
+  const cashBalance = cashBalances.get(currency) ?? 0;
+
   const currencyField = (
     <div className="field">
       <label htmlFor="tx-currency">Currency</label>
@@ -299,9 +378,13 @@ export default function TransactionsPage() {
   const amountField = (
     <div className="field">
       <label htmlFor="tx-amount">Amount</label>
-      <input id="tx-amount" value={amount} readOnly={trade} inputMode="decimal" maxLength={21}
-             placeholder={trade ? 'Quantity × price' : '0.00'}
-             onChange={(e) => setAmountText(e.target.value)} />
+      <input id="tx-amount" value={amount} inputMode="decimal" maxLength={21} placeholder="0.00"
+             onChange={(e) => (trade ? editTradeField('amount', e.target.value) : setAmountText(e.target.value))} />
+      {type === 'BUY' && tradeValue !== null && currency && (
+        <p className={cashBalance < tradeValue ? 'muted loss' : 'muted'}>
+          Available: {fixed(cashBalance, minorUnits)} {currency}
+        </p>
+      )}
     </div>
   );
 
@@ -323,7 +406,7 @@ export default function TransactionsPage() {
       )}
 
       {ready && portfolioId !== null && (
-        <form onSubmit={onSubmit} className="panel-card">
+        <form onSubmit={onSubmit} onChange={() => setError(null)} className="panel-card">
           <h2>{editing ? 'Edit transaction' : `New transaction in ${selected?.name}`}</h2>
           <div className="tabs" role="tablist" aria-label="Transaction kind">
             {TABS.map((t) => (
@@ -357,11 +440,13 @@ export default function TransactionsPage() {
                   <label htmlFor="tx-security">Security</label>
                   <select id="tx-security" value={securityId} disabled={editing !== null}
                           onChange={(e) => {
+                            if (e.target.value === NEW_SECURITY) return setLookingUp(true);
                             setSecurityId(e.target.value);
                             setPriceTyped(false);
                             setPrice('');
                           }}>
-                    <option value="">Choose a security…</option>
+                    {!editing && <option value={NEW_SECURITY}>New…</option>}
+                    <option value="" disabled hidden>Choose a security…</option>
                     {securities.filter((s) => s.active || String(s.id) === securityId).map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name}{s.identifiers.symbol ? ` (${s.identifiers.symbol})` : ''}
@@ -389,15 +474,15 @@ export default function TransactionsPage() {
               <>
                 <div className="field">
                   <label htmlFor="tx-quantity">Quantity</label>
-                  <input id="tx-quantity" value={quantity} inputMode="decimal" maxLength={21} placeholder="0"
-                         onChange={(e) => setQuantity(e.target.value)} />
+                  <input id="tx-quantity" value={effQuantity} inputMode="decimal" maxLength={21} placeholder="0"
+                         onChange={(e) => editTradeField('quantity', e.target.value)} />
                 </div>
 
                 <div className="field">
                   <label htmlFor="tx-price">Price</label>
-                  <input id="tx-price" value={price}
-                         title={suggestion && !priceTyped && !editing ? `Indicative price on ${localeDate(suggestion.date)}` : undefined} inputMode="decimal" maxLength={21} placeholder="0.00"
-                         onChange={(e) => { setPrice(e.target.value); setPriceTyped(true); }} />
+                  <input id="tx-price" value={effPrice}
+                         title={suggestion && !priceTyped && !editing && derived !== 'price' ? `Indicative price on ${localeDate(suggestion.date)}` : undefined} inputMode="decimal" maxLength={21} placeholder="0.00"
+                         onChange={(e) => editTradeField('price', e.target.value)} />
                   {security?.priceDivisor === 100 && (
                     <p className="muted">
                       Quoted in minor units (e.g. pence): enter the price in {security.currency} (e.g. pounds).
@@ -504,6 +589,19 @@ export default function TransactionsPage() {
             </>
           )}
         </section>
+      )}
+
+      {lookingUp && (
+        <SecurityLookupDialog
+          onClose={() => setLookingUp(false)}
+          onPick={(id, created) => {
+            if (created) setSecurities((prev) => [...(prev ?? []), created].sort((a, b) => a.name.localeCompare(b.name)));
+            setSecurityId(String(id));
+            setPriceTyped(false);
+            setPrice('');
+            setLookingUp(false);
+          }}
+        />
       )}
 
       <ConfirmDialog
