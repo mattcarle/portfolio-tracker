@@ -21,7 +21,7 @@ import java.util.Map;
 
 /**
  * Keeps the price table filled for securities that are traded. After a trade has committed, prices from the
- * trade date up to the latest available date are fetched from Yahoo Finance (FT.com for the days it has no price for), except for the dates the table
+ * trade date up to the latest available date are fetched from Yahoo Finance and FT.com (a row per source), except for the dates the table
  * already covers. A failure here is logged and never affects the trade.
  */
 @Service
@@ -97,30 +97,29 @@ public class PriceHistoryService {
             for (LocalDate start = range[0]; !start.isAfter(range[1]); start = start.plusDays(PriceService.MAX_DAYS + 1)) {
                 LocalDate stop = start.plusDays(PriceService.MAX_DAYS);
                 if (stop.isAfter(range[1])) stop = range[1];
-                List<PriceDto> fetched = priceService.closingPrices(securityId, start, stop).prices();
+                List<PriceDto> fetched = priceService.allClosingPrices(securityId, start, stop).prices();
                 written += store(securityId, fetched);
             }
         }
         return written;
     }
 
-    /** Inserts new prices and corrects changed ones; returns how many were inserted or changed. */
+    /** Inserts new prices and corrects changed ones (each source has its own row per date); returns how many were. */
     private int store(long securityId, List<PriceDto> fetched) {
         if (fetched.isEmpty()) return 0;
-        LocalDate first = fetched.get(0).date();
-        LocalDate last = fetched.get(fetched.size() - 1).date();
+        LocalDate first = fetched.stream().map(PriceDto::date).min(LocalDate::compareTo).orElseThrow();
+        LocalDate last = fetched.stream().map(PriceDto::date).max(LocalDate::compareTo).orElseThrow();
         Integer count = writeInOwnTransaction.execute(status -> {
-            Map<LocalDate, Price> existing = new HashMap<>();
+            Map<String, Price> existing = new HashMap<>();
             priceRepository.findBySecurityIdAndDateBetween(securityId, first, last)
-                    .forEach(p -> existing.put(p.getDate(), p));
+                    .forEach(p -> existing.put(p.getDate() + " " + p.getSource(), p));
             List<Price> toSave = new ArrayList<>();
             for (PriceDto dto : fetched) {
-                Price price = existing.get(dto.date());
+                Price price = existing.get(dto.date() + " " + dto.source());
                 if (price == null) {
                     toSave.add(new Price(securityId, dto.date(), dto.price(), dto.source()));
-                } else if (price.getPrice().compareTo(dto.price()) != 0 || !price.getSource().equals(dto.source())) {
+                } else if (price.getPrice().compareTo(dto.price()) != 0) {
                     price.setPrice(dto.price());
-                    price.setSource(dto.source());
                     toSave.add(price);
                 }
             }

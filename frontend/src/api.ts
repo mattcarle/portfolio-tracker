@@ -66,7 +66,6 @@ export interface PriceData {
   toDate: string | null;
   yahooCount: number;
   ftCount: number;
-  totalCount: number;
 }
 
 export type SecurityInput = Omit<Security, 'id' | 'active' | 'prices'> & { active?: boolean };
@@ -97,6 +96,8 @@ export interface Holding {
   /** latest closing price on or before the date, in the security's currency */
   price: number | null;
   priceDate: string | null;
+  /** where the price came from: YAHOO or FT; null if there is none */
+  priceSource: string | null;
   /** quantity x price; null if the security has no price on or before the date */
   marketValue: number | null;
   /** cost of the quantity held by the average cost method; null if there are no trades */

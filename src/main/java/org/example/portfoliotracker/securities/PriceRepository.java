@@ -37,19 +37,29 @@ public interface PriceRepository extends JpaRepository<Price, Long> {
     @Query(STATS + "where p.securityId = :securityId group by p.securityId")
     List<PriceStats> findStatsFor(@Param("securityId") Long securityId);
 
+    /** The price of a date: Yahoo's if the date has one, otherwise FT's (for a query on alias p). */
+    String PREFERRED = "(p.source = 'YAHOO' or not exists (select 1 from Price y where y.securityId = p.securityId "
+            + "and y.date = p.date and y.source = 'YAHOO'))";
+
     List<Price> findBySecurityIdAndDateBetween(Long securityId, LocalDate from, LocalDate to);
 
-    /** For each of the securities, its latest price dated on or before asOf (none if it has no such price). */
+    /**
+     * For each of the securities, its latest price dated on or before asOf (none if it has no such price): the Yahoo
+     * price if there is one for that date, otherwise the FT price.
+     */
     @Query("select p from Price p where p.securityId in :securityIds and p.date = "
-            + "(select max(p2.date) from Price p2 where p2.securityId = p.securityId and p2.date <= :asOf)")
+            + "(select max(p2.date) from Price p2 where p2.securityId = p.securityId and p2.date <= :asOf)"
+            + " and " + PREFERRED)
     List<Price> findLatestOnOrBefore(@Param("securityIds") Collection<Long> securityIds, @Param("asOf") LocalDate asOf);
 
     /**
      * For each of the securities, the price before its latest one on or before asOf: the latest price dated strictly
-     * before the date of that latest price (none if it has fewer than two such prices).
+     * before the date of that latest price (none if it has fewer than two such prices); Yahoo's price for that date
+     * if there is one, otherwise FT's.
      */
     @Query("select p from Price p where p.securityId in :securityIds and p.date = "
             + "(select max(p2.date) from Price p2 where p2.securityId = p.securityId and p2.date < "
-            + "(select max(p3.date) from Price p3 where p3.securityId = p.securityId and p3.date <= :asOf))")
+            + "(select max(p3.date) from Price p3 where p3.securityId = p.securityId and p3.date <= :asOf))"
+            + " and " + PREFERRED)
     List<Price> findPreviousBefore(@Param("securityIds") Collection<Long> securityIds, @Param("asOf") LocalDate asOf);
 }

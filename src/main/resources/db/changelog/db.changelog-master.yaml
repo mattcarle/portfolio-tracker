@@ -129,3 +129,10 @@ databaseChangeLog:
       changes:
         - sqlFile:
             path: db/changelog/014-price-source.sql
+
+  - changeSet:
+      id: 015-price-per-source
+      author: portfolio-tracker
+      changes:
+        - sqlFile:
+            path: db/changelog/015-price-per-source.sql

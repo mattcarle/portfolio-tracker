@@ -8,14 +8,14 @@ import java.time.LocalDate;
 public record SecurityDto(Long id, String name, SecurityType type, String currency, String exchange,
                           int priceDivisor, boolean active, Identifiers identifiers, PriceData prices) {
 
-    /** The price table's coverage of a security: first and last dates (null if none) and the counts by source. */
-    public record PriceData(LocalDate fromDate, LocalDate toDate, long yahooCount, long ftCount, long totalCount) {
+    /** The price table's coverage of a security: first and last dates (null if none) and the counts by source (Yahoo, FT). */
+    public record PriceData(LocalDate fromDate, LocalDate toDate, long yahooCount, long ftCount) {
 
-        static final PriceData NONE = new PriceData(null, null, 0, 0, 0);
+        static final PriceData NONE = new PriceData(null, null, 0, 0);
 
         static PriceData of(PriceRepository.PriceStats s) {
             return s == null ? NONE : new PriceData(s.getFirstDate(), s.getLastDate(), s.getYahooCount(),
-                    s.getFtCount(), s.getYahooCount() + s.getFtCount());
+                    s.getFtCount());
         }
     }
 

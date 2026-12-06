@@ -11,10 +11,11 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.TreeMap;
 
-/** Looks up a security's closing prices at Yahoo Finance, then FT.com for the days Yahoo has none. Nothing is stored. */
+/** Looks up a security's closing prices at Yahoo Finance, and FT.com. Nothing is stored. */
 @Service
 public class PriceService {
 
@@ -34,12 +35,28 @@ public class PriceService {
     }
 
     /**
-     * Closing prices for the dates from..to inclusive (use the same date twice for a single day). Days without
-     * trading are absent, so a single non-trading day gives an empty list. Throws RestClientException if Yahoo
-     * cannot be reached.
+     * Closing prices for the dates from..to inclusive (use the same date twice for a single day): for each day the
+     * Yahoo price if it has one, otherwise the FT price, each with its source. Days without trading are absent, so
+     * a single non-trading day gives an empty list. Throws RestClientException if Yahoo cannot be reached.
      */
     public SecurityPricesDto closingPrices(long securityId, LocalDate from, LocalDate to) {
-        // no database transaction here: it would stay open during the call to Yahoo
+        SecurityPricesDto all = allClosingPrices(securityId, from, to);
+        TreeMap<LocalDate, PriceDto> byDate = new TreeMap<>();
+        for (PriceDto p : all.prices()) {
+            byDate.merge(p.date(), p, (a, b) -> Price.SOURCE_YAHOO.equals(a.source()) ? a : b);
+        }
+        return new SecurityPricesDto(all.securityId(), all.symbol(), all.currency(), all.priceDivisor(),
+                new ArrayList<>(byDate.values()));
+    }
+
+    /**
+     * The closing prices of both sources for the dates from..to, oldest first (Yahoo's before FT's for a date that
+     * has both), each with its source. Both are always asked: Yahoo for the ticker, FT for the ISIN (none if the
+     * security has no ISIN or FT does not know it, or if FT cannot be reached: that is only logged). Throws
+     * RestClientException if Yahoo cannot be reached.
+     */
+    public SecurityPricesDto allClosingPrices(long securityId, LocalDate from, LocalDate to) {
+        // no database transaction here: it would stay open during the calls to Yahoo and FT
         Security security = securities.findWithIdentifiersById(securityId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Security not found."));
         String symbol = security.identifier(IdentifierType.TICKER);
@@ -53,46 +70,33 @@ public class PriceService {
             throw bad("Ask for at most " + MAX_DAYS + " days at a time.");
         }
 
-        // Yahoo first: it has the full precision. FT.com only fills the days Yahoo has no price for.
-        PriceSource.ClosingPrices fetched = yahoo.closingPrices(symbol, from, to);
         // Yahoo quotes some markets in a minor unit (pence); the divisor converts to the security's currency
         BigDecimal divisor = BigDecimal.valueOf(security.getPriceDivisor());
-        TreeMap<LocalDate, PriceDto> byDate = new TreeMap<>();
-        for (PriceSource.DailyClose c : fetched.closes()) {
-            byDate.put(c.date(), new PriceDto(c.date(), c.close().divide(divisor, 6, RoundingMode.HALF_UP),
-                    Price.SOURCE_YAHOO));
+        List<PriceDto> prices = new ArrayList<>();
+        for (PriceSource.DailyClose c : yahoo.closingPrices(symbol, from, to).closes()) {
+            prices.add(new PriceDto(c.date(), c.close().divide(divisor, 6, RoundingMode.HALF_UP), Price.SOURCE_YAHOO));
         }
-        fillFromFt(security, from, to, byDate);
-        List<PriceDto> prices = new ArrayList<>(byDate.values());
+        prices.addAll(ftPrices(security, from, to));
+        prices.sort(Comparator.comparing(PriceDto::date).thenComparing(p -> Price.SOURCE_YAHOO.equals(p.source()) ? 0 : 1));
         return new SecurityPricesDto(security.getId(), symbol, security.getCurrency(), security.getPriceDivisor(),
                 prices);
     }
 
-    /**
-     * Adds FT.com's prices for the days in from..to (up to today) that Yahoo has none for, if there are any such
-     * weekdays. FT is asked by ISIN and currency; a security without an ISIN, or one FT does not know, adds
-     * nothing, and neither does FT being unreachable (Yahoo's prices stand).
-     */
-    private void fillFromFt(Security security, LocalDate from, LocalDate to, TreeMap<LocalDate, PriceDto> byDate) {
+    /** FT.com's prices, asked by ISIN and currency; none for a security without an ISIN or when FT fails. */
+    private List<PriceDto> ftPrices(Security security, LocalDate from, LocalDate to) {
         String isin = security.identifier(IdentifierType.ISIN);
-        if (isin == null || security.getCurrency() == null) return;
-        LocalDate until = to.isAfter(LocalDate.now()) ? LocalDate.now() : to;
-        boolean gap = false;
-        for (LocalDate d = from; !d.isAfter(until) && !gap; d = d.plusDays(1)) {
-            gap = d.getDayOfWeek().getValue() <= 5 && !byDate.containsKey(d);
-        }
-        if (!gap) return;
+        if (isin == null || security.getCurrency() == null) return List.of();
         try {
             PriceSource.ClosingPrices ft = this.ft.closingPrices(isin + ":" + security.getCurrency().trim(), from, to);
             // FT reports the currency it quotes in: a minor unit (GBX) needs the divisor, the currency itself does not
             BigDecimal divisor = security.getCurrency().trim().equalsIgnoreCase(ft.currency())
                     ? BigDecimal.ONE : BigDecimal.valueOf(security.getPriceDivisor());
-            for (PriceSource.DailyClose c : ft.closes()) {
-                byDate.putIfAbsent(c.date(), new PriceDto(c.date(), c.close().divide(divisor, 6, RoundingMode.HALF_UP),
-                        Price.SOURCE_FT));
-            }
+            return ft.closes().stream()
+                    .map(c -> new PriceDto(c.date(), c.close().divide(divisor, 6, RoundingMode.HALF_UP), Price.SOURCE_FT))
+                    .toList();
         } catch (RuntimeException e) {
             log.warn("Could not get FT prices for security {}: {}", security.getId(), e.toString());
+            return List.of();
         }
     }
 

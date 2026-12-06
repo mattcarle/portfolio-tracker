@@ -12,7 +12,8 @@ import java.time.LocalDate;
  * One holding period of a security in one portfolio ({@code portfolioId} and {@code portfolioName}: the listing of a
  * portfolio includes the holdings of all its sub-portfolios). When the list was requested as of a date, {@code price} is the latest
  * closing price on or before that date, {@code priceDate} the date it is for, and {@code marketValue} the
- * quantity times that price in the security's currency. All three are null if no date was asked for or the
+ * quantity times that price in the security's currency, and {@code priceSource} where the price came from (YAHOO or
+ * FT). All four are null if no date was asked for or the
  * security has no price on or before it.
  * <p>{@code bookValue} is the cost of the quantity still held by the average cost method: the trades up to that date
  * are replayed, a buy adding quantity x price and a sale removing the units sold at the average cost per unit at the
@@ -24,7 +25,7 @@ import java.time.LocalDate;
  */
 public record HoldingDto(Long id, Long portfolioId, String portfolioName, Long securityId, String securityName, String symbol, String currency,
                          LocalDate fromDate, LocalDate toDate, BigDecimal quantity,
-                         BigDecimal price, LocalDate priceDate, BigDecimal marketValue,
+                         BigDecimal price, LocalDate priceDate, String priceSource, BigDecimal marketValue,
                          BigDecimal bookValue, BigDecimal averagePrice,
                          BigDecimal previousPrice, BigDecimal dayGain) {
 
@@ -47,7 +48,7 @@ public record HoldingDto(Long id, Long portfolioId, String portfolioName, Long s
                         .setScale(decimals, RoundingMode.HALF_UP);
         return new HoldingDto(h.getId(), h.getPortfolioId(), h.getPortfolioName(), s.getId(), s.getName(), s.identifier(IdentifierType.TICKER), s.getCurrency(),
                 h.getFromDate(), h.getToDate(), h.getQuantity(),
-                price == null ? null : price.getPrice(), price == null ? null : price.getDate(), marketValue,
+                price == null ? null : price.getPrice(), price == null ? null : price.getDate(), price == null ? null : price.getSource(), marketValue,
                 bookValue, averagePrice, previous == null ? null : previous.getPrice(), dayGain);
     }
 }

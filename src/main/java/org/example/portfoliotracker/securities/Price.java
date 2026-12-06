@@ -11,10 +11,13 @@ import jakarta.persistence.UniqueConstraint;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
-/** A security's closing price on a date, in the security's currency (major units). */
+/**
+ * A security's closing price on a date from one source, in the security's currency (major units). A security can
+ * have a price from each source for the same date.
+ */
 @Entity
-@Table(name = "price", uniqueConstraints = @UniqueConstraint(name = "uq_price_security_date",
-        columnNames = {"security_id", "date"}))
+@Table(name = "price", uniqueConstraints = @UniqueConstraint(name = "uq_price_security_date_source",
+        columnNames = {"security_id", "date", "source"}))
 public class Price {
 
     public static final String SOURCE_YAHOO = "YAHOO";
@@ -34,7 +37,7 @@ public class Price {
     private BigDecimal price;
 
     /** Where the price came from: {@link #SOURCE_YAHOO} or {@link #SOURCE_FT}. */
-    @Column(nullable = false, length = 10)
+    @Column(nullable = false, updatable = false, length = 10)
     private String source = SOURCE_YAHOO;
 
     protected Price() {
@@ -58,5 +61,4 @@ public class Price {
     public BigDecimal getPrice() { return price; }
     public String getSource() { return source; }
     public void setPrice(BigDecimal price) { this.price = price; }
-    public void setSource(String source) { this.source = source; }
 }

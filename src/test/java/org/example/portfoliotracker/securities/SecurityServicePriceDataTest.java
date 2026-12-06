@@ -28,11 +28,10 @@ class SecurityServicePriceDataTest extends DatabaseTestSupport {
         assertThat(data.toDate()).isEqualTo(LocalDate.parse("2026-03-04"));
         assertThat(data.yahooCount()).isEqualTo(2);
         assertThat(data.ftCount()).isEqualTo(1);
-        assertThat(data.totalCount()).isEqualTo(3);
         assertThat(service.list().stream().filter(s -> s.id().equals(fund.getId())).findFirst().orElseThrow().prices())
                 .isEqualTo(data);
         SecurityDto.PriceData none = service.get(bare.getId()).prices();
         assertThat(none.fromDate()).isNull();
-        assertThat(none.totalCount()).isZero();
+        assertThat(none.yahooCount() + none.ftCount()).isZero();
     }
 }

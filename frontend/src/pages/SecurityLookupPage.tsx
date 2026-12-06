@@ -126,7 +126,7 @@ export default function SecurityLookupPage() {
           <table>
             <thead>
               <tr><th>Name</th><th>Symbol</th><th>ISIN</th><th>SEDOL</th><th>CUSIP</th><th>Type</th><th>Currency</th>
-                <th>Prices From</th><th>Prices To</th><th className="num">Yahoo</th><th className="num">FT</th><th className="num">Total</th></tr>
+                <th>Prices From</th><th>Prices To</th><th className="num">Yahoo</th><th className="num">FT</th></tr>
             </thead>
             <tbody>
               {watchlist.map((s) => (
@@ -142,7 +142,6 @@ export default function SecurityLookupPage() {
                   <td>{s.prices.toDate ? localeDate(s.prices.toDate) : '—'}</td>
                   <td className="num">{s.prices.yahooCount.toLocaleString()}</td>
                   <td className="num">{s.prices.ftCount.toLocaleString()}</td>
-                  <td className="num">{s.prices.totalCount.toLocaleString()}</td>
                 </tr>
               ))}
             </tbody>

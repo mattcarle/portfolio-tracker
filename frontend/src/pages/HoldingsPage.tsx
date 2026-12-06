@@ -38,6 +38,7 @@ interface Row {
   quantity: number;
   price: number | null;
   priceDate: string | null;
+  priceSource: string | null;
   marketValue: number | null;
   bookValue: number | null;
   /** change in value since the previous price; null if there is none */
@@ -55,7 +56,7 @@ function toRows(holdings: Holding[]): Row[] {
     if (!row) {
       byKey.set(key, {
         key, securityId: h.securityId, name: h.securityName, portfolioId: h.portfolioId, portfolioName: h.portfolioName, currency: h.currency ?? '', quantity: h.quantity,
-        price: h.price, priceDate: h.priceDate, marketValue: h.marketValue, bookValue: h.bookValue,
+        price: h.price, priceDate: h.priceDate, priceSource: h.priceSource, marketValue: h.marketValue, bookValue: h.bookValue,
         dayGain: h.dayGain, dayBase,
       });
       continue;
@@ -114,6 +115,11 @@ function signed(n: number, digits: number): string {
 
 function qty(n: number): string {
   return n.toLocaleString(undefined, { maximumFractionDigits: 6 });
+}
+
+/** The name of a price source as shown to the user. */
+function sourceName(source: string): string {
+  return source === 'YAHOO' ? 'Yahoo' : source === 'FT' ? 'FT' : source;
 }
 
 function priceText(n: number | null): string {
@@ -231,7 +237,7 @@ function HoldingsTable({ rows, digits, cash, sort, onSort }: {
                   <td>{r.name}</td>
                   <td>{r.portfolioName}</td>
                   <td className="num">{qty(r.quantity)}</td>
-                  <td className="num">{priceText(r.price)}</td>
+                  <td className="num" title={r.priceSource ? `Source: ${sourceName(r.priceSource)}` : undefined}>{priceText(r.price)}</td>
                   <td className="num">{plain(r.marketValue, digits)}</td>
                   <td className="num">{plain(r.bookValue, digits)}</td>
                   <GainCell gain={totalGain(r)} digits={digits} />
