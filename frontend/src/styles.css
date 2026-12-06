@@ -40,6 +40,7 @@ table.holdings tfoot th, table.holdings tfoot td { font-weight:700; border-top:2
 h1 { margin:0 0 8px; font-size:1.5rem; }
 h2 { font-size:1.1rem; margin:24px 0 8px; }
 p.sub, .muted { color:var(--muted); }
+.muted.loss { color:var(--err); }
 label { display:block; margin:16px 0 4px; font-weight:600; }
 input { width:100%; padding:10px 12px; border:1px solid var(--muted); border-radius:8px;
         background:transparent; color:inherit; font:inherit; }
@@ -119,3 +120,4 @@ h3 { font-size:1rem; margin:18px 0 6px; }
 table.holdings tbody.portfolio-group + tbody.portfolio-group::before { content:''; display:table-row; height:20px; }
 table.holdings th.sortable button { all:unset; cursor:pointer; font-weight:inherit; white-space:nowrap; }
 table.holdings th.sortable button:hover, table.holdings th.sortable button:focus-visible { color:var(--accent); }
+.arrow-btn { vertical-align:middle; text-decoration:none; }

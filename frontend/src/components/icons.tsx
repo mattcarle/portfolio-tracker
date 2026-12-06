@@ -51,3 +51,12 @@ export function BinIcon({ size }: { size?: number }) {
     </Icon>
   );
 }
+
+export function ArrowUpIcon({ size }: { size?: number }) {
+  return (
+    <Icon size={size}>
+      <path d="M12 19V5" />
+      <path d="M5 12l7-7 7 7" />
+    </Icon>
+  );
+}

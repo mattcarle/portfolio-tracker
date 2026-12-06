@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { api, type Currency, type Security, type SuggestedPrice, type TransactionItem, type TransactionList, type TransactionType } from '../api';
 import { addWorkingDays, localeDate } from '../dates';
-import { BinIcon, PencilIcon } from '../components/icons';
+import { ArrowUpIcon, BinIcon, PencilIcon } from '../components/icons';
 import SecurityLookupDialog from '../components/SecurityLookupDialog';
 import { ConfirmDialog, FormError } from '../components/ui';
 import { usePortfolios } from '../PortfolioContext';
@@ -101,6 +101,8 @@ export default function TransactionsPage() {
   const [toPortfolioId, setToPortfolioId] = useState('');
   /** the cash in the chosen currency on the chosen date, for a transfer: null until known */
   const [available, setAvailable] = useState<number | null>(null);
+  /** a sale: the quantity held of each security on the chosen date; null until known */
+  const [held, setHeld] = useState<Map<number, number> | null>(null);
   const [amountText, setAmountText] = useState('');
   /** the amount of a trade, as typed (a cash amount is amountText) */
   const [tradeAmount, setTradeAmount] = useState('');
@@ -213,6 +215,41 @@ export default function TransactionsPage() {
   const depositCurrency = cashCurrency || list?.currency || '';
   const currency = trade || dividend ? security?.currency ?? '' : depositCurrency;
   const minorUnits = currencies.find((c) => c.code === currency)?.minorUnits ?? 2;
+
+  // a sale: what is held of each security on the date, reloaded when the type or the date changes
+  const selling = type === 'SELL';
+  useEffect(() => {
+    setHeld(null);
+    if (portfolioId === null || !selling || !date) return;
+    let stale = false;
+    api.listHoldings(portfolioId, date)
+      .then((rows) => {
+        if (stale) return;
+        const quantities = new Map<number, number>();
+        for (const h of rows) quantities.set(h.securityId, (quantities.get(h.securityId) ?? 0) + h.quantity);
+        setHeld(quantities);
+      })
+      .catch(() => setHeld(new Map()));
+    return () => { stale = true; };
+  }, [portfolioId, selling, date, reload]);
+
+  /** The quantity of a security that could be sold: what is held, without the transaction being edited. */
+  function heldOf(id: number): number {
+    const own = editing !== null && editing.securityId === id && editing.quantity !== null && editing.date <= date
+      ? editing.quantity : 0;
+    return (held?.get(id) ?? 0) - own;
+  }
+  const availableQuantity = heldOf(Number(securityId));
+  /** the securities that can be sold on the date (null until known, or when not selling) */
+  const sellable = selling && held !== null ? (securities ?? []).filter((s) => heldOf(s.id) > 0) : null;
+
+  // a security that is no longer held on the date is no longer chosen
+  useEffect(() => {
+    if (!selling || held === null || editing || !securityId || heldOf(Number(securityId)) > 0) return;
+    setSecurityId('');
+    setPriceTyped(false);
+    setPrice('');
+  }, [selling, held, securityId, editing, date]);
 
   // a transfer or withdrawal: the cash this portfolio has in the chosen currency on the chosen date
   useEffect(() => {
@@ -441,6 +478,42 @@ export default function TransactionsPage() {
   // the portfolios a transfer can go to: those that hold cash (no sub-portfolios), other than this one
   const transferTargets = entries.filter((e) => !childrenOf.has(e.portfolio.id) && e.portfolio.id !== portfolioId);
 
+  /** The up arrow of an Available hint: puts the whole available amount in the field. */
+  const allLink = (fill: () => void) => (
+    <>
+      {' '}
+      <button type="button" className="link-btn arrow-btn" onClick={() => { fill(); setError(null); }}
+              title="Use the whole available amount" aria-label="Use the whole available amount">
+        <ArrowUpIcon size={14} />
+      </button>
+    </>
+  );
+
+  const noneHeld = sellable !== null && sellable.length === 0;
+  const securityField = (
+    <div className="field">
+      <label htmlFor="tx-security">Security</label>
+      <select id="tx-security" value={securityId} disabled={editing !== null || noneHeld}
+              onChange={(e) => {
+                if (e.target.value === NEW_SECURITY) return setLookingUp(true);
+                setSecurityId(e.target.value);
+                setPriceTyped(false);
+                setPrice('');
+              }}>
+        {!editing && !selling && <option value={NEW_SECURITY}>New…</option>}
+        <option value="" disabled hidden>{noneHeld ? 'No Securities Held' : 'Choose a security…'}</option>
+        {(sellable ?? (securities ?? []).filter((s) => s.active || String(s.id) === securityId)).map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.name}{s.identifiers.symbol ? ` (${s.identifiers.symbol})` : ''}
+          </option>
+        ))}
+      </select>
+      {(securities ?? []).length === 0 && (
+        <p className="muted">Your watchlist is empty. <Link to="/securities">Add a security</Link> first.</p>
+      )}
+    </div>
+  );
+
   const toPortfolioField = (
     <div className="field">
       <label htmlFor="tx-to-portfolio">To Portfolio</label>
@@ -474,11 +547,13 @@ export default function TransactionsPage() {
       {type === 'BUY' && tradeValue !== null && currency && (
         <p className={cashBalance < tradeValue ? 'muted loss' : 'muted'}>
           Available: {fixed(cashBalance, minorUnits)} {currency}
+          {cashBalance > 0 && allLink(() => editTradeField('amount', cashBalance.toFixed(minorUnits)))}
         </p>
       )}
       {(transfer || type === 'WITHDRAWAL') && depositCurrency && date && available !== null && (
         <p className={AMOUNT_RE.test(amountText.trim()) && Number(amountText) > available ? 'muted loss' : 'muted'}>
           Available: {fixed(available, minorUnits)} {depositCurrency}
+          {available > 0 && allLink(() => setAmountText(available.toFixed(minorUnits)))}
         </p>
       )}
     </div>
@@ -527,29 +602,7 @@ export default function TransactionsPage() {
             {tab === 'cash' && currencyField}
             {tab === 'transfer' && <>{toPortfolioField}{currencyField}</>}
 
-            {(trade || dividend) && (
-                <div className="field">
-                  <label htmlFor="tx-security">Security</label>
-                  <select id="tx-security" value={securityId} disabled={editing !== null}
-                          onChange={(e) => {
-                            if (e.target.value === NEW_SECURITY) return setLookingUp(true);
-                            setSecurityId(e.target.value);
-                            setPriceTyped(false);
-                            setPrice('');
-                          }}>
-                    {!editing && <option value={NEW_SECURITY}>New…</option>}
-                    <option value="" disabled hidden>Choose a security…</option>
-                    {securities.filter((s) => s.active || String(s.id) === securityId).map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}{s.identifiers.symbol ? ` (${s.identifiers.symbol})` : ''}
-                      </option>
-                    ))}
-                  </select>
-                  {securities.length === 0 && (
-                    <p className="muted">Your watchlist is empty. <Link to="/securities">Add a security</Link> first.</p>
-                  )}
-                </div>
-            )}
+            {dividend && securityField}
 
             <div className="field">
               <label htmlFor="tx-date">Date</label>
@@ -564,12 +617,20 @@ export default function TransactionsPage() {
                      onChange={(e) => { setSettlementDate(e.target.value); setSettlementTyped(true); }} />
             </div>
 
+            {trade && securityField}
+
             {trade && (
               <>
                 <div className="field">
                   <label htmlFor="tx-quantity">Quantity</label>
                   <input id="tx-quantity" value={effQuantity} inputMode="decimal" maxLength={21} placeholder="0"
                          onChange={(e) => editTradeField('quantity', e.target.value)} />
+                  {selling && security && held !== null && (
+                    <p className={quantityOk && Number(effQuantity) > availableQuantity ? 'muted loss' : 'muted'}>
+                      Available: {availableQuantity.toLocaleString(undefined, { maximumFractionDigits: 6 })}
+                      {availableQuantity > 0 && allLink(() => editTradeField('quantity', trimmed(availableQuantity)))}
+                    </p>
+                  )}
                 </div>
 
                 <div className="field">
