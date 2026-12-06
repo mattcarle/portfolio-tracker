@@ -27,10 +27,13 @@ function Chevron({ direction }: { direction: 'left' | 'right' }) {
 
 // ---- rows -------------------------------------------------------------------------------------------------------
 
-/** One security in one currency, added up over every portfolio under the selected one. */
+/** One security in one portfolio (the selected one or a sub-portfolio), in one currency. */
 interface Row {
+  key: string;
   securityId: number;
   name: string;
+  portfolioId: number;
+  portfolioName: string;
   currency: string; // '' if the security has none
   quantity: number;
   price: number | null;
@@ -44,26 +47,27 @@ interface Row {
 }
 
 function toRows(holdings: Holding[]): Row[] {
-  const bySecurity = new Map<number, Row>();
+  const byKey = new Map<string, Row>();
   for (const h of holdings) {
     const dayBase = h.previousPrice === null ? null : h.quantity * h.previousPrice;
-    const row = bySecurity.get(h.securityId);
+    const key = `${h.portfolioId}:${h.securityId}`;
+    const row = byKey.get(key);
     if (!row) {
-      bySecurity.set(h.securityId, {
-        securityId: h.securityId, name: h.securityName, currency: h.currency ?? '', quantity: h.quantity,
+      byKey.set(key, {
+        key, securityId: h.securityId, name: h.securityName, portfolioId: h.portfolioId, portfolioName: h.portfolioName, currency: h.currency ?? '', quantity: h.quantity,
         price: h.price, priceDate: h.priceDate, marketValue: h.marketValue, bookValue: h.bookValue,
         dayGain: h.dayGain, dayBase,
       });
       continue;
     }
-    // the same security in another portfolio: add up (a figure is only known if it is known in every portfolio)
+    // the same security twice in one portfolio: add up (a figure is only known if it is known in both)
     row.quantity += h.quantity;
     row.marketValue = row.marketValue === null || h.marketValue === null ? null : row.marketValue + h.marketValue;
     row.bookValue = row.bookValue === null || h.bookValue === null ? null : row.bookValue + h.bookValue;
     row.dayGain = row.dayGain === null || h.dayGain === null ? null : row.dayGain + h.dayGain;
     row.dayBase = row.dayBase === null || dayBase === null ? null : row.dayBase + dayBase;
   }
-  return [...bySecurity.values()];
+  return [...byKey.values()];
 }
 
 /** An amount of gain and what it is a percentage of. */
@@ -131,15 +135,75 @@ function GainCell({ gain, digits }: { gain: Gain | null; digits: number }) {
 
 // ---- table ------------------------------------------------------------------------------------------------------
 
-/** `cash` is the cash balance to show as a last row and add to the market and book value totals; null to leave it out. */
-function HoldingsTable({ rows, digits, cash }: { rows: Row[]; digits: number; cash: number | null }) {
-  const sorted = useMemo(() => [...rows].sort((a, b) => a.name.localeCompare(b.name)), [rows]);
+type SortKey = 'name' | 'marketValue' | 'bookValue' | 'totalGain' | 'dayGain';
+
+interface Sort {
+  key: SortKey;
+  direction: 'asc' | 'desc';
+}
+
+/** The value a row is sorted on; null (unknown) sorts last in either direction. */
+function sortValue(r: Row, key: SortKey): string | number | null {
+  switch (key) {
+    case 'name': return r.name;
+    case 'marketValue': return r.marketValue;
+    case 'bookValue': return r.bookValue;
+    case 'totalGain': return totalGain(r)?.amount ?? null;
+    case 'dayGain': return r.dayGain;
+  }
+}
+
+function compareRows(a: Row, b: Row, sort: Sort): number {
+  const x = sortValue(a, sort.key);
+  const y = sortValue(b, sort.key);
+  if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
+  const order = typeof x === 'string' ? x.localeCompare(y as string) : x - (y as number);
+  return (sort.direction === 'asc' ? order : -order) || a.name.localeCompare(b.name);
+}
+
+/** The cash balance of one portfolio in one currency. */
+interface CashRow {
+  portfolioId: number;
+  portfolioName: string;
+  amount: number;
+}
+
+/** `cash` are the balances to show as last rows (one per portfolio) and add to the market and book value totals; null to leave them out. */
+function HoldingsTable({ rows, digits, cash, sort, onSort }: {
+  rows: Row[]; digits: number; cash: CashRow[] | null; sort: Sort; onSort: (key: SortKey) => void;
+}) {
+  const sorted = useMemo(() => [...rows].sort((a, b) => compareRows(a, b, sort)), [rows, sort]);
+
+  /** A header that sorts the rows within each portfolio when clicked. */
+  const sortable = (key: SortKey, label: string, num = true) => (
+    <th className={`sortable${num ? ' num' : ''}`} aria-sort={sort.key !== key ? undefined : sort.direction === 'asc' ? 'ascending' : 'descending'}>
+      <button type="button" onClick={() => onSort(key)} title={`Sort by ${label}`}>
+        {label}{sort.key === key && <span aria-hidden="true">{sort.direction === 'asc' ? ' ▲' : ' ▼'}</span>}
+      </button>
+    </th>
+  );
+  // the rows grouped by portfolio, by portfolio name, each group followed by its cash (a portfolio with only cash too)
+  const portfolioGroups = useMemo(() => {
+    const groups = new Map<number, { id: number; name: string; rows: Row[]; cash: CashRow | null }>();
+    for (const r of sorted) {
+      const g = groups.get(r.portfolioId) ?? { id: r.portfolioId, name: r.portfolioName, rows: [], cash: null };
+      g.rows.push(r);
+      groups.set(r.portfolioId, g);
+    }
+    for (const c of cash ?? []) {
+      const g = groups.get(c.portfolioId) ?? { id: c.portfolioId, name: c.portfolioName, rows: [], cash: null };
+      g.cash = c;
+      groups.set(c.portfolioId, g);
+    }
+    return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [sorted, cash]);
   const holdingsValue = sumKnown(sorted.map((r) => r.marketValue));
-  const marketValue = cash === null ? holdingsValue : (holdingsValue ?? 0) + cash;
+  const cashTotal = cash === null ? null : cash.reduce((n, c) => n + c.amount, 0);
+  const marketValue = cashTotal === null ? holdingsValue : (holdingsValue ?? 0) + cashTotal;
   const holdingsBook = sumKnown(sorted.map((r) => r.bookValue));
-  const bookValue = cash === null ? holdingsBook : (holdingsBook ?? 0) + cash;
+  const bookValue = cashTotal === null ? holdingsBook : (holdingsBook ?? 0) + cashTotal;
   // cash is worth the same as its book value, so it adds nothing to the gain but does add to what it is a percentage of
-  const total = sumGains([...sorted.map(totalGain), ...(cash === null ? [] : [{ amount: 0, base: cash }])]);
+  const total = sumGains([...sorted.map(totalGain), ...(cashTotal === null ? [] : [{ amount: 0, base: cashTotal }])]);
   const day = sumGains(sorted.map(dayGain));
   const incomplete = sorted.some((r) => r.marketValue === null || r.bookValue === null || r.dayGain === null);
 
@@ -149,43 +213,48 @@ function HoldingsTable({ rows, digits, cash }: { rows: Row[]; digits: number; ca
         <table className="holdings">
           <thead>
             <tr>
-              <th>Name</th>
+              {sortable('name', 'Name', false)}
+              <th>Portfolio</th>
               <th className="num">Quantity</th>
               <th className="num">Price</th>
-              <th className="num">Mkt Value</th>
-              <th className="num">Book Value</th>
-              <th className="num">Total Gain</th>
-              <th className="num">Day Gain</th>
+              {sortable('marketValue', 'Mkt Value')}
+              {sortable('bookValue', 'Book Value')}
+              {sortable('totalGain', 'Total Gain')}
+              {sortable('dayGain', 'Day Gain')}
               <th>Latest</th>
             </tr>
           </thead>
-          <tbody>
-            {sorted.map((r) => (
-              <tr key={r.securityId}>
-                <td>{r.name}</td>
-                <td className="num">{qty(r.quantity)}</td>
-                <td className="num">{priceText(r.price)}</td>
-                <td className="num">{plain(r.marketValue, digits)}</td>
-                <td className="num">{plain(r.bookValue, digits)}</td>
-                <GainCell gain={totalGain(r)} digits={digits} />
-                <GainCell gain={dayGain(r)} digits={digits} />
-                <td className="nowrap">{r.priceDate ? localeDate(r.priceDate) : 'no price'}</td>
-              </tr>
-            ))}
-            {cash !== null && (
-              <tr>
-                <td>Cash</td>
-                <td /><td />
-                <td className="num">{plain(cash, digits)}</td>
-                <td className="num">{plain(cash, digits)}</td>
-                <td /><td /><td />
-              </tr>
-            )}
-          </tbody>
+          {portfolioGroups.map((g) => (
+            <tbody key={g.id} className="portfolio-group">
+              {g.rows.map((r) => (
+                <tr key={r.key}>
+                  <td>{r.name}</td>
+                  <td>{r.portfolioName}</td>
+                  <td className="num">{qty(r.quantity)}</td>
+                  <td className="num">{priceText(r.price)}</td>
+                  <td className="num">{plain(r.marketValue, digits)}</td>
+                  <td className="num">{plain(r.bookValue, digits)}</td>
+                  <GainCell gain={totalGain(r)} digits={digits} />
+                  <GainCell gain={dayGain(r)} digits={digits} />
+                  <td className="nowrap">{r.priceDate ? localeDate(r.priceDate) : 'no price'}</td>
+                </tr>
+              ))}
+              {g.cash && (
+                <tr>
+                  <td>Cash</td>
+                  <td>{g.cash.portfolioName}</td>
+                  <td /><td />
+                  <td className="num">{plain(g.cash.amount, digits)}</td>
+                  <td className="num">{plain(g.cash.amount, digits)}</td>
+                  <td /><td /><td />
+                </tr>
+              )}
+            </tbody>
+          ))}
           <tfoot>
             <tr>
               <th scope="row">Total</th>
-              <td /><td />
+              <td /><td /><td />
               <td className="num">{plain(marketValue, digits)}</td>
               <td className="num">{plain(bookValue, digits)}</td>
               <GainCell gain={total} digits={digits} />
@@ -212,8 +281,9 @@ export default function HoldingsPage() {
   const [asOf, setAsOf] = useState(today);
   const [holdings, setHoldings] = useState<Holding[] | null>(null);
   const [showCash, setShowCash] = useState(false);
-  /** cash balance per currency on the as-of date, added up over the portfolios; null until loaded */
-  const [cash, setCash] = useState<Map<string, number> | null>(null);
+  const [sort, setSort] = useState<Sort>({ key: 'marketValue', direction: 'desc' });
+  /** cash balances on the as-of date, per currency and portfolio; null until loaded */
+  const [cash, setCash] = useState<Map<string, CashRow[]> | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -246,9 +316,14 @@ export default function HoldingsPage() {
     api.getCashBalances(selectedId, asOf)
       .then((loaded) => {
         if (stale) return;
-        const totals = new Map<string, number>();
-        for (const b of loaded.balances) totals.set(b.currency, (totals.get(b.currency) ?? 0) + b.amount);
-        setCash(totals);
+        // the server returns one balance per portfolio and currency; the table shows a Cash row for each
+        const byCurrency = new Map<string, CashRow[]>();
+        for (const b of loaded.balances) {
+          if (b.amount === 0) continue;
+          byCurrency.set(b.currency, [...(byCurrency.get(b.currency) ?? []),
+            { portfolioId: b.portfolioId, portfolioName: b.portfolioName, amount: b.amount }]);
+        }
+        setCash(byCurrency);
       })
       .catch((err) => {
         if (!stale) setError(err instanceof Error ? err.message : 'Could not load cash balances.');
@@ -261,10 +336,17 @@ export default function HoldingsPage() {
     const byCurrency = new Map<string, Row[]>();
     for (const r of toRows(holdings ?? [])) byCurrency.set(r.currency, [...(byCurrency.get(r.currency) ?? []), r]);
     if (holdings !== null && showCash && cash !== null) {
-      for (const [code, amount] of cash) if (amount !== 0 && !byCurrency.has(code)) byCurrency.set(code, []);
+      for (const [code, balances] of cash) if (balances.length > 0 && !byCurrency.has(code)) byCurrency.set(code, []);
     }
     return [...byCurrency.entries()].sort(([a], [b]) => a.localeCompare(b));
   }, [holdings, cash, showCash]);
+
+  /** Clicking the sorted column reverses it; another column starts ascending by name and descending otherwise. */
+  function onSort(key: SortKey) {
+    setSort((prev) => prev.key === key
+      ? { key, direction: prev.direction === 'asc' ? 'desc' : 'asc' }
+      : { key, direction: key === 'name' ? 'asc' : 'desc' });
+  }
 
   const currencyOf = (code: string) => currencies.find((c) => c.code === code);
 
@@ -317,7 +399,8 @@ export default function HoldingsPage() {
                   {currency && <span className="muted"> — {currency.name}</span>}
                 </h3>
                 <HoldingsTable rows={rows} digits={currency?.minorUnits ?? 2}
-                               cash={showCash && cash !== null ? (cash.get(code) ?? 0) : null} />
+                               cash={showCash && cash !== null ? (cash.get(code) ?? []) : null}
+                               sort={sort} onSort={onSort} />
               </section>
             );
           })}
