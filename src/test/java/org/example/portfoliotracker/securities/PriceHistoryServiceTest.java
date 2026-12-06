@@ -37,7 +37,7 @@ class PriceHistoryServiceTest extends DatabaseTestSupport {
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(Instant.parse("2026-12-01T12:00:00Z"), ZoneOffset.UTC);
-        history = new PriceHistoryService(securities, priceRepository, new PriceService(securities, yahoo), clock,
+        history = new PriceHistoryService(securities, priceRepository, new PriceService(securities, yahoo, ft), clock,
                 transactionManager, true);
         alpha = newSecurity("Alpha", "USD");
     }

@@ -1,5 +1,6 @@
 package org.example.portfoliotracker;
 
+import org.example.portfoliotracker.securities.FtClient;
 import org.example.portfoliotracker.securities.YahooFinanceClient;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -22,6 +23,20 @@ public class TestYahooConfig {
         YahooFinanceClient yahoo = mock(YahooFinanceClient.class);
         quiet(yahoo);
         return yahoo;
+    }
+
+    @Bean
+    @Primary
+    public FtClient stubFtClient() {
+        FtClient ft = mock(FtClient.class);
+        quiet(ft);
+        return ft;
+    }
+
+    /** Makes FT.com answer "no data" unless a test says otherwise. */
+    public static void quiet(FtClient ft) {
+        reset(ft);
+        when(ft.closingPrices(any(), any(), any())).thenReturn(new FtClient.ClosingPrices(null, List.of()));
     }
 
     /** Clears earlier stubbing and makes the client answer "no data" unless a test says otherwise. */

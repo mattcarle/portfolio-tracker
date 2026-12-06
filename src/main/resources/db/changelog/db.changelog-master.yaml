@@ -122,3 +122,10 @@ databaseChangeLog:
       changes:
         - sqlFile:
             path: db/changelog/013-transaction-linked.sql
+
+  - changeSet:
+      id: 014-price-source
+      author: portfolio-tracker
+      changes:
+        - sqlFile:
+            path: db/changelog/014-price-source.sql

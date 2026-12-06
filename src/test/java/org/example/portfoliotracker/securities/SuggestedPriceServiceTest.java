@@ -26,7 +26,7 @@ class SuggestedPriceServiceTest extends DatabaseTestSupport {
 
     @BeforeEach
     void setUp() {
-        suggested = new SuggestedPriceService(priceRepository, new PriceService(securities, yahoo));
+        suggested = new SuggestedPriceService(priceRepository, new PriceService(securities, yahoo, ft));
         apple = newSecurity("Apple", "USD");
     }
 

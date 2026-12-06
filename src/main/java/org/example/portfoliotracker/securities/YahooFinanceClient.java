@@ -22,7 +22,7 @@ import java.util.TreeMap;
 
 /** Thin client for the unofficial, unauthenticated Yahoo Finance search and chart endpoints. */
 @Component
-public class YahooFinanceClient {
+public class YahooFinanceClient implements PriceSource {
 
     public record Quote(String symbol, String name, String type, String exchange) {
     }
@@ -82,19 +82,12 @@ public class YahooFinanceClient {
         }
     }
 
-    /** One trading day's closing price, in the units Yahoo quotes (e.g. pence for London). */
-    public record DailyClose(LocalDate date, BigDecimal close) {
-    }
-
-    /** Closing prices for a symbol; currency is as Yahoo reports it (e.g. "GBp"), null if there was no data. */
-    public record ClosingPrices(String currency, List<DailyClose> closes) {
-    }
-
     /**
      * Daily closing prices for the dates from..to inclusive, oldest first. Only days the market traded are
      * returned (no weekends or holidays), and the latest day's close is the last price while it is still
      * trading. Throws RestClientException if Yahoo cannot be reached; an unknown symbol gives no closes.
      */
+    @Override
     public ClosingPrices closingPrices(String symbol, LocalDate from, LocalDate to) {
         // pad the window by a day each side: Yahoo bounds are instants, the exchange dates are local
         URI uri = UriComponentsBuilder.fromUriString("https://query1.finance.yahoo.com/v8/finance/chart/{symbol}")

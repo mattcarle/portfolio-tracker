@@ -6,6 +6,7 @@ import org.example.portfoliotracker.securities.IdentifierType;
 import org.example.portfoliotracker.securities.Security;
 import org.example.portfoliotracker.securities.SecurityRepository;
 import org.example.portfoliotracker.securities.SecurityType;
+import org.example.portfoliotracker.securities.FtClient;
 import org.example.portfoliotracker.securities.YahooFinanceClient;
 import org.example.portfoliotracker.user.AppUser;
 import org.example.portfoliotracker.user.AppUserRepository;
@@ -41,10 +42,13 @@ public abstract class DatabaseTestSupport {
     @Autowired protected SecurityRepository securities;
     /** A mock: Yahoo Finance is never called in tests. It answers "no data" unless a test stubs it. */
     @Autowired protected YahooFinanceClient yahoo;
+    /** A mock too: FT.com answers "no data" unless a test stubs it. */
+    @Autowired protected FtClient ft;
 
     @BeforeEach
     void emptyTables() {
         TestYahooConfig.quiet(yahoo);
+        TestYahooConfig.quiet(ft);
         for (String table : List.of("price", "transaction", "cash_balance", "holding", "identifier", "security",
                 "portfolio", "auth_token", "app_user")) {
             jdbc.update("delete from " + table);

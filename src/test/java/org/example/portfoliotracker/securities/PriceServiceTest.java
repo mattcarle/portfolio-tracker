@@ -22,7 +22,7 @@ class PriceServiceTest extends DatabaseTestSupport {
 
     @BeforeEach
     void setUp() {
-        prices = new PriceService(securities, yahoo);
+        prices = new PriceService(securities, yahoo, ft);
     }
 
     static LocalDate day(String date) {
@@ -124,5 +124,51 @@ class PriceServiceTest extends DatabaseTestSupport {
                 400, "at most");
         prices.closingPrices(apple.getId(), from, from.plusDays(PriceService.MAX_DAYS));   // the limit itself is fine
         verify(yahoo).closingPrices(eq("APPLE"), eq(from), eq(from.plusDays(PriceService.MAX_DAYS)));
+    }
+
+    Security fund() {
+        Security fund = newSecurity("Fund", "GBP");
+        fund.setIdentifier(IdentifierType.ISIN, "GB00B4PQW151");
+        return securities.save(fund);
+    }
+
+    @Test
+    void ftFillsTheDaysYahooHasNoPriceFor() {
+        Security fund = fund();
+        LocalDate from = LocalDate.now().minusDays(10);
+        LocalDate to = LocalDate.now();
+        when(yahoo.closingPrices("FUND", from, to)).thenReturn(new YahooFinanceClient.ClosingPrices("GBP",
+                List.of(new PriceSource.DailyClose(from, new BigDecimal("1.2345")))));
+        when(ft.closingPrices("GB00B4PQW151:GBP", from, to)).thenReturn(new PriceSource.ClosingPrices("GBP",
+                List.of(new PriceSource.DailyClose(from, new BigDecimal("1.23")),
+                        new PriceSource.DailyClose(to, new BigDecimal("1.30")))));
+
+        List<PriceDto> result = prices.closingPrices(fund.getId(), from, to).prices();
+
+        // Yahoo's more precise price wins for the day both have; FT adds the day Yahoo lacks
+        assertThat(result).extracting(PriceDto::source).containsExactly("YAHOO", "FT");
+        assertThat(result.get(0).price()).isEqualByComparingTo("1.2345");
+        assertThat(result.get(1).price()).isEqualByComparingTo("1.30");
+    }
+
+    @Test
+    void ftIsNotAskedWhenYahooHasEveryWeekday() {
+        Security fund = fund();
+        LocalDate friday = LocalDate.of(2025, 12, 5);
+        when(yahoo.closingPrices("FUND", friday, friday)).thenReturn(new YahooFinanceClient.ClosingPrices("GBP",
+                List.of(new PriceSource.DailyClose(friday, new BigDecimal("1.2345")))));
+
+        prices.closingPrices(fund.getId(), friday, friday);
+
+        verify(ft, never()).closingPrices(any(), any(), any());
+    }
+
+    @Test
+    void yahooPricesStandWhenFtFails() {
+        Security fund = fund();
+        LocalDate day = LocalDate.now().minusDays(3);
+        when(ft.closingPrices(any(), any(), any())).thenThrow(new org.springframework.web.client.ResourceAccessException("down"));
+
+        assertThat(prices.closingPrices(fund.getId(), day, LocalDate.now()).prices()).isEmpty();
     }
 }

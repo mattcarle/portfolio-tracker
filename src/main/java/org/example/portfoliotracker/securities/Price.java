@@ -17,6 +17,9 @@ import java.time.LocalDate;
         columnNames = {"security_id", "date"}))
 public class Price {
 
+    public static final String SOURCE_YAHOO = "YAHOO";
+    public static final String SOURCE_FT = "FT";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -30,19 +33,30 @@ public class Price {
     @Column(nullable = false, precision = 20, scale = 6)
     private BigDecimal price;
 
+    /** Where the price came from: {@link #SOURCE_YAHOO} or {@link #SOURCE_FT}. */
+    @Column(nullable = false, length = 10)
+    private String source = SOURCE_YAHOO;
+
     protected Price() {
         // for JPA
     }
 
     public Price(Long securityId, LocalDate date, BigDecimal price) {
+        this(securityId, date, price, SOURCE_YAHOO);
+    }
+
+    public Price(Long securityId, LocalDate date, BigDecimal price, String source) {
         this.securityId = securityId;
         this.date = date;
         this.price = price;
+        this.source = source;
     }
 
     public Long getId() { return id; }
     public Long getSecurityId() { return securityId; }
     public LocalDate getDate() { return date; }
     public BigDecimal getPrice() { return price; }
+    public String getSource() { return source; }
     public void setPrice(BigDecimal price) { this.price = price; }
+    public void setSource(String source) { this.source = source; }
 }

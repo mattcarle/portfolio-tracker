@@ -21,7 +21,7 @@ import java.util.Map;
 
 /**
  * Keeps the price table filled for securities that are traded. After a trade has committed, prices from the
- * trade date up to the latest available date are fetched from Yahoo Finance, except for the dates the table
+ * trade date up to the latest available date are fetched from Yahoo Finance (FT.com for the days it has no price for), except for the dates the table
  * already covers. A failure here is logged and never affects the trade.
  */
 @Service
@@ -117,9 +117,10 @@ public class PriceHistoryService {
             for (PriceDto dto : fetched) {
                 Price price = existing.get(dto.date());
                 if (price == null) {
-                    toSave.add(new Price(securityId, dto.date(), dto.price()));
-                } else if (price.getPrice().compareTo(dto.price()) != 0) {
+                    toSave.add(new Price(securityId, dto.date(), dto.price(), dto.source()));
+                } else if (price.getPrice().compareTo(dto.price()) != 0 || !price.getSource().equals(dto.source())) {
                     price.setPrice(dto.price());
+                    price.setSource(dto.source());
                     toSave.add(price);
                 }
             }
