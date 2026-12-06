@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
-export function Card({ title, subtitle, wide, as: Tag = 'main', children }: {
+export function Card({ title, subtitle, wide, wider, as: Tag = 'main', children }: {
   title: string;
   subtitle?: string;
   wide?: boolean;
+  /** wider still, for a card holding a table with many columns */
+  wider?: boolean;
   /** element to render as; use 'section' when several cards share a page */
   as?: 'main' | 'section';
   children: ReactNode;
 }) {
   return (
-    <Tag className={wide ? 'card wide' : 'card'}>
+    <Tag className={wider ? 'card wider' : wide ? 'card wide' : 'card'}>
       <h1>{title}</h1>
       {subtitle && <p className="sub">{subtitle}</p>}
       {children}

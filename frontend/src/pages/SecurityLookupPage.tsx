@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api, type Security, type SecurityResult } from '../api';
 import { Card, Field, FormError, SubmitButton } from '../components/ui';
+import { localeDate } from '../dates';
 
 export default function SecurityLookupPage() {
   const [query, setQuery] = useState('');
@@ -65,7 +66,7 @@ export default function SecurityLookupPage() {
   }
 
   return (
-    <div className="stack">
+    <div className="stack has-wider">
       <Card title="Security Lookup" subtitle="Search by name, symbol, ISIN, SEDOL or CUSIP." wide as="section">
         <form onSubmit={onSubmit}>
           <Field label="Name or identifier" id="q" value={query} onChange={setQuery} maxLength={100} autoFocus />
@@ -116,14 +117,16 @@ export default function SecurityLookupPage() {
         )}
       </Card>
 
-      <Card title="Watchlist" subtitle="Securities you are tracking." wide as="section">
+      <Card title="Watchlist" subtitle="Securities you are tracking." wider as="section">
         <FormError message={watchlistError} />
         {watchlist === null && !watchlistError && <p className="muted">Loading…</p>}
         {watchlist && watchlist.length === 0 && <p className="muted">No securities on the watchlist yet.</p>}
         {watchlist && watchlist.length > 0 && (
+          <div className="table-scroll">
           <table>
             <thead>
-              <tr><th>Name</th><th>Symbol</th><th>ISIN</th><th>SEDOL</th><th>CUSIP</th><th>Type</th><th>Currency</th></tr>
+              <tr><th>Name</th><th>Symbol</th><th>ISIN</th><th>SEDOL</th><th>CUSIP</th><th>Type</th><th>Currency</th>
+                <th>Prices From</th><th>Prices To</th><th className="num">Yahoo</th><th className="num">FT</th><th className="num">Total</th></tr>
             </thead>
             <tbody>
               {watchlist.map((s) => (
@@ -135,10 +138,16 @@ export default function SecurityLookupPage() {
                   <td>{s.identifiers.cusip ?? '—'}</td>
                   <td>{s.type}</td>
                   <td>{s.currency ?? '—'}{s.priceDivisor === 100 && <div className="muted">quoted in minor units</div>}</td>
+                  <td>{s.prices.fromDate ? localeDate(s.prices.fromDate) : '—'}</td>
+                  <td>{s.prices.toDate ? localeDate(s.prices.toDate) : '—'}</td>
+                  <td className="num">{s.prices.yahooCount.toLocaleString()}</td>
+                  <td className="num">{s.prices.ftCount.toLocaleString()}</td>
+                  <td className="num">{s.prices.totalCount.toLocaleString()}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </Card>
     </div>

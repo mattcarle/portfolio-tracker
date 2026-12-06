@@ -37,6 +37,8 @@ table.holdings tfoot th, table.holdings tfoot td { font-weight:700; border-top:2
 .card { background:var(--card); width:100%; max-width:420px; padding:32px; border-radius:12px;
         box-shadow:0 2px 12px rgba(0,0,0,.12); }
 .card.wide { max-width:760px; }
+.card.wider { max-width:1200px; }
+.stack.has-wider { max-width:1200px; align-items:center; }
 h1 { margin:0 0 8px; font-size:1.5rem; }
 h2 { font-size:1.1rem; margin:24px 0 8px; }
 p.sub, .muted { color:var(--muted); }

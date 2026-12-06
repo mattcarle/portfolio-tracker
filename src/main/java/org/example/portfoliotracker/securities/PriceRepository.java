@@ -18,6 +18,25 @@ public interface PriceRepository extends JpaRepository<Price, Long> {
             + "from Price p where p.securityId = :securityId")
     DateRange findDateRange(@Param("securityId") Long securityId);
 
+    /** What the price table holds for a security: its first and last dates and how many prices came from each source. */
+    interface PriceStats {
+        Long getSecurityId();
+        LocalDate getFirstDate();
+        LocalDate getLastDate();
+        long getYahooCount();
+        long getFtCount();
+    }
+
+    String STATS = "select p.securityId as securityId, min(p.date) as firstDate, max(p.date) as lastDate, "
+            + "count(case when p.source = 'YAHOO' then 1 end) as yahooCount, "
+            + "count(case when p.source = 'FT' then 1 end) as ftCount from Price p ";
+
+    @Query(STATS + "group by p.securityId")
+    List<PriceStats> findStatsForAll();
+
+    @Query(STATS + "where p.securityId = :securityId group by p.securityId")
+    List<PriceStats> findStatsFor(@Param("securityId") Long securityId);
+
     List<Price> findBySecurityIdAndDateBetween(Long securityId, LocalDate from, LocalDate to);
 
     /** For each of the securities, its latest price dated on or before asOf (none if it has no such price). */

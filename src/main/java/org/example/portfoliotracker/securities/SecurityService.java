@@ -20,20 +20,24 @@ public class SecurityService {
 
     private final SecurityRepository repository;
     private final CurrencyRepository currencies;
+    private final PriceRepository prices;
 
-    public SecurityService(SecurityRepository repository, CurrencyRepository currencies) {
+    public SecurityService(SecurityRepository repository, CurrencyRepository currencies, PriceRepository prices) {
         this.repository = repository;
+        this.prices = prices;
         this.currencies = currencies;
     }
 
     @Transactional(readOnly = true)
     public List<SecurityDto> list() {
-        return repository.findAllByOrderByNameAsc().stream().map(SecurityDto::from).toList();
+        Map<Long, PriceRepository.PriceStats> stats = new java.util.HashMap<>();
+        prices.findStatsForAll().forEach(s -> stats.put(s.getSecurityId(), s));
+        return repository.findAllByOrderByNameAsc().stream().map(s -> SecurityDto.from(s, stats.get(s.getId()))).toList();
     }
 
     @Transactional(readOnly = true)
     public SecurityDto get(long id) {
-        return SecurityDto.from(find(id));
+        return dto(find(id));
     }
 
     public SecurityDto create(SecurityRequest req) {
@@ -88,10 +92,14 @@ public class SecurityService {
 
     private SecurityDto save(Security s) {
         try {
-            return SecurityDto.from(repository.saveAndFlush(s));
+            return dto(repository.saveAndFlush(s));
         } catch (DataIntegrityViolationException e) {   // lost a race with a concurrent insert
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A security with that identifier already exists.");
         }
+    }
+
+    private SecurityDto dto(Security s) {
+        return SecurityDto.from(s, prices.findStatsFor(s.getId()).stream().findFirst().orElse(null));
     }
 
     private Security find(long id) {

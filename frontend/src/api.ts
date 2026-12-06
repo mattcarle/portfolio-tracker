@@ -57,9 +57,19 @@ export interface Security {
   priceDivisor: number;
   active: boolean;
   identifiers: SecurityIdentifiers;
+  /** the price table's coverage of the security */
+  prices: PriceData;
 }
 
-export type SecurityInput = Omit<Security, 'id' | 'active'> & { active?: boolean };
+export interface PriceData {
+  fromDate: string | null;
+  toDate: string | null;
+  yahooCount: number;
+  ftCount: number;
+  totalCount: number;
+}
+
+export type SecurityInput = Omit<Security, 'id' | 'active' | 'prices'> & { active?: boolean };
 
 export interface Portfolio {
   id: number;
