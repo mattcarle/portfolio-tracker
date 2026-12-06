@@ -105,7 +105,7 @@ public class PriceHistoryService {
     }
 
     /** Inserts new prices and corrects changed ones (each source has its own row per date); returns how many were. */
-    private int store(long securityId, List<PriceDto> fetched) {
+    int store(long securityId, List<PriceDto> fetched) {
         if (fetched.isEmpty()) return 0;
         LocalDate first = fetched.stream().map(PriceDto::date).min(LocalDate::compareTo).orElseThrow();
         LocalDate last = fetched.stream().map(PriceDto::date).max(LocalDate::compareTo).orElseThrow();

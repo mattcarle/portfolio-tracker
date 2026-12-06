@@ -56,11 +56,26 @@ public class PriceService {
      * RestClientException if Yahoo cannot be reached.
      */
     public SecurityPricesDto allClosingPrices(long securityId, LocalDate from, LocalDate to) {
+        Security security = checked(securityId, from, to);
+        List<PriceDto> prices = new ArrayList<>(yahooPrices(security, from, to));
+        prices.addAll(ftPrices(security, from, to));
+        prices.sort(Comparator.comparing(PriceDto::date).thenComparing(p -> Price.SOURCE_YAHOO.equals(p.source()) ? 0 : 1));
+        return new SecurityPricesDto(security.getId(), security.identifier(IdentifierType.TICKER), security.getCurrency(),
+                security.getPriceDivisor(), prices);
+    }
+
+    /** The prices of one source ({@link Price#SOURCE_YAHOO} or {@link Price#SOURCE_FT}) for the dates from..to. */
+    public List<PriceDto> sourcePrices(long securityId, String source, LocalDate from, LocalDate to) {
+        Security security = checked(securityId, from, to);
+        return Price.SOURCE_YAHOO.equals(source) ? yahooPrices(security, from, to) : ftPrices(security, from, to);
+    }
+
+    /** The security, if it can be looked up and the range is allowed (otherwise 400 or 404). */
+    private Security checked(long securityId, LocalDate from, LocalDate to) {
         // no database transaction here: it would stay open during the calls to Yahoo and FT
         Security security = securities.findWithIdentifiersById(securityId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Security not found."));
-        String symbol = security.identifier(IdentifierType.TICKER);
-        if (symbol == null) {
+        if (security.identifier(IdentifierType.TICKER) == null) {
             throw bad("The security has no ticker symbol, so its price cannot be looked up.");
         }
         if (to.isBefore(from)) {
@@ -69,17 +84,15 @@ public class PriceService {
         if (ChronoUnit.DAYS.between(from, to) > MAX_DAYS) {
             throw bad("Ask for at most " + MAX_DAYS + " days at a time.");
         }
+        return security;
+    }
 
+    private List<PriceDto> yahooPrices(Security security, LocalDate from, LocalDate to) {
         // Yahoo quotes some markets in a minor unit (pence); the divisor converts to the security's currency
         BigDecimal divisor = BigDecimal.valueOf(security.getPriceDivisor());
-        List<PriceDto> prices = new ArrayList<>();
-        for (PriceSource.DailyClose c : yahoo.closingPrices(symbol, from, to).closes()) {
-            prices.add(new PriceDto(c.date(), c.close().divide(divisor, 6, RoundingMode.HALF_UP), Price.SOURCE_YAHOO));
-        }
-        prices.addAll(ftPrices(security, from, to));
-        prices.sort(Comparator.comparing(PriceDto::date).thenComparing(p -> Price.SOURCE_YAHOO.equals(p.source()) ? 0 : 1));
-        return new SecurityPricesDto(security.getId(), symbol, security.getCurrency(), security.getPriceDivisor(),
-                prices);
+        return yahoo.closingPrices(security.identifier(IdentifierType.TICKER), from, to).closes().stream()
+                .map(c -> new PriceDto(c.date(), c.close().divide(divisor, 6, RoundingMode.HALF_UP), Price.SOURCE_YAHOO))
+                .toList();
     }
 
     /** FT.com's prices, asked by ISIN and currency; none for a security without an ISIN or when FT fails. */

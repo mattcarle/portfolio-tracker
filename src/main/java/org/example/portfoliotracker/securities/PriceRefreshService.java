@@ -1,0 +1,79 @@
+package org.example.portfoliotracker.securities;
+
+import org.example.portfoliotracker.holdings.HoldingRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDate;
+import java.time.ZoneId;
+
+/**
+ * Brings the price table up to date every day at 23:00 London time: for every security and each price source, the
+ * prices from the day after the source's latest stored price up to today. A security with no stored price from a
+ * source starts at the earliest date it was held in any portfolio (and is skipped if it has never been held).
+ */
+@Service
+public class PriceRefreshService {
+
+    private static final Logger log = LoggerFactory.getLogger(PriceRefreshService.class);
+    static final ZoneId LONDON = ZoneId.of("Europe/London");
+
+    private final SecurityRepository securities;
+    private final PriceRepository priceRepository;
+    private final HoldingRepository holdings;
+    private final PriceService priceService;
+    private final PriceHistoryService history;
+
+    public PriceRefreshService(SecurityRepository securities, PriceRepository priceRepository,
+                               HoldingRepository holdings, PriceService priceService, PriceHistoryService history) {
+        this.securities = securities;
+        this.priceRepository = priceRepository;
+        this.holdings = holdings;
+        this.priceService = priceService;
+        this.history = history;
+    }
+
+    @Scheduled(cron = "0 0 23 * * *", zone = "Europe/London")
+    public void refreshAll() {
+        LocalDate today = LocalDate.now(LONDON);
+        int written = 0;
+        int failed = 0;
+        for (Security security : securities.findAllByOrderByNameAsc()) {
+            try {
+                written += refresh(security.getId(), today);
+            } catch (RuntimeException e) {
+                failed++;
+                log.warn("Could not refresh the prices of security {}: {}", security.getId(), e.toString());
+            }
+        }
+        log.info("Daily price refresh: {} price(s) inserted or changed, {} security(ies) failed", written, failed);
+    }
+
+    /** Fetches the missing prices of each source for one security up to {@code today}; returns how many were stored. */
+    int refresh(long securityId, LocalDate today) {
+        int written = 0;
+        for (String source : new String[] {Price.SOURCE_YAHOO, Price.SOURCE_FT}) {
+            try {
+                written += refresh(securityId, source, today);
+            } catch (RuntimeException e) {   // one source failing must not stop the other
+                log.warn("Could not refresh the {} prices of security {}: {}", source, securityId, e.toString());
+            }
+        }
+        return written;
+    }
+
+    private int refresh(long securityId, String source, LocalDate today) {
+        LocalDate latest = priceRepository.findLatestDate(securityId, source);
+        LocalDate start = latest != null ? latest.plusDays(1) : holdings.findEarliestFromDate(securityId);
+        if (start == null || start.isAfter(today)) return 0;
+        int written = 0;
+        // one request covers a limited number of days
+        for (LocalDate from = start; !from.isAfter(today); from = from.plusDays(PriceService.MAX_DAYS + 1)) {
+            LocalDate to = from.plusDays(PriceService.MAX_DAYS).isAfter(today) ? today : from.plusDays(PriceService.MAX_DAYS);
+            written += history.store(securityId, priceService.sourcePrices(securityId, source, from, to));
+        }
+        return written;
+    }
+}

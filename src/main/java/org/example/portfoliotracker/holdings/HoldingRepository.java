@@ -16,6 +16,10 @@ public interface HoldingRepository extends JpaRepository<Holding, Long> {
     List<Holding> findByPortfolioIdAndSecurity_IdOrderByFromDateAscIdAsc(Long portfolioId, Long securityId);
 
     @EntityGraph(attributePaths = {"security", "security.identifiers"})
+    /** The earliest date any portfolio started holding the security; null if it has never been held. */
+    @Query("select min(h.fromDate) from Holding h where h.security.id = :securityId")
+    java.time.LocalDate findEarliestFromDate(@org.springframework.data.repository.query.Param("securityId") Long securityId);
+
     List<Holding> findByPortfolioIdOrderBySecurityNameAscFromDateAsc(Long portfolioId);
 
     /** A holding row together with the portfolio it belongs to. */

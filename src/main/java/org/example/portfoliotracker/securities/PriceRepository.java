@@ -41,6 +41,10 @@ public interface PriceRepository extends JpaRepository<Price, Long> {
     String PREFERRED = "(p.source = 'YAHOO' or not exists (select 1 from Price y where y.securityId = p.securityId "
             + "and y.date = p.date and y.source = 'YAHOO'))";
 
+    /** The date of the latest price a source has for the security; null if it has none. */
+    @Query("select max(p.date) from Price p where p.securityId = :securityId and p.source = :source")
+    LocalDate findLatestDate(@Param("securityId") Long securityId, @Param("source") String source);
+
     List<Price> findBySecurityIdAndDateBetween(Long securityId, LocalDate from, LocalDate to);
 
     /**
