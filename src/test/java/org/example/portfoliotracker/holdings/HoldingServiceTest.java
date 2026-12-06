@@ -326,4 +326,43 @@ class HoldingServiceTest extends DatabaseTestSupport {
             assertThat(h.averagePrice()).isNull();
         });
     }
+
+    long subPortfolio(long parent, String name) {
+        return portfolios.save(new org.example.portfoliotracker.portfolios.Portfolio(
+                users.findByUsername(owner).orElseThrow().getId(), parent, name, null, true)).getId();
+    }
+
+    void holdingIn(long portfolio, Security security, String from, String quantity) {
+        holdingRepository.save(new Holding(portfolio, security, day(from), null, d(quantity)));
+    }
+
+    @Test
+    void aPortfolioListsTheHoldingsOfAllItsSubPortfoliosAtAnyDepth() {
+        Security beta = newSecurity("Beta", "GBP");
+        long child = subPortfolio(pf, "Child");
+        long grandchild = subPortfolio(child, "Grandchild");
+        long sibling = subPortfolio(pf, "Sibling");
+        long unrelated = newPortfolio(newUser("someone-else"));
+        holdingIn(child, beta, "2026-03-01", "4");
+        holdingIn(grandchild, beta, "2026-03-01", "6");
+        holdingIn(sibling, alpha, "2026-03-01", "1");
+        holdingIn(unrelated, beta, "2026-03-01", "99");
+        price(beta, "2026-03-01", "2.00");
+        trade(grandchild, beta, "2026-03-01", "6", "1.50");
+
+        List<HoldingDto> all = holdingService.list(owner, pf, day("2026-03-05"));
+
+        assertThat(all).extracting(HoldingDto::portfolioName)
+                .containsExactlyInAnyOrder("Test portfolio", "Sibling", "Child", "Grandchild");
+        HoldingDto inGrandchild = all.stream().filter(h -> h.portfolioId() == grandchild).findFirst().orElseThrow();
+        assertThat(inGrandchild.securityName()).isEqualTo("Beta");
+        assertThat(inGrandchild.quantity()).isEqualByComparingTo("6");
+        assertAmount(inGrandchild.marketValue(), "12.00");
+        assertAmount(inGrandchild.bookValue(), "9.00");   // from the trades of that portfolio only
+        assertThat(all.stream().filter(h -> h.portfolioId() == child).findFirst().orElseThrow().bookValue()).isNull();
+
+        // listing a sub-portfolio gives only its own subtree
+        assertThat(holdingService.list(owner, child, day("2026-03-05"))).extracting(HoldingDto::portfolioName)
+                .containsExactlyInAnyOrder("Child", "Grandchild");
+    }
 }

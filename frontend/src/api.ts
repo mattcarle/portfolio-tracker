@@ -73,6 +73,9 @@ export type PortfolioInput = Omit<Portfolio, 'id'>;
 
 export interface Holding {
   id: number;
+  /** the portfolio the holding is in: the one asked for or one of its sub-portfolios */
+  portfolioId: number;
+  portfolioName: string;
   securityId: number;
   securityName: string;
   symbol: string | null;
@@ -108,6 +111,7 @@ export interface CashInput {
 export interface CashTransaction {
   transactionId: number;
   portfolioId: number;
+  portfolioName: string;
   date: string;
   type: 'DEPOSIT' | 'WITHDRAWAL';
   amount: number;
@@ -117,7 +121,8 @@ export interface CashTransaction {
 }
 
 export interface CashSummary {
-  balances: { asOfDate: string; amount: number; currency: string }[];
+  /** per portfolio and currency: the portfolio asked for and all its sub-portfolios, not added up */
+  balances: { portfolioId: number; portfolioName: string; asOfDate: string; amount: number; currency: string }[];
   transactions: CashTransaction[];
 }
 
@@ -287,7 +292,10 @@ export const api = {
     request<Security>('PUT', `${API}/securities/${id}`, { json: input }),
   deleteSecurity: (id: number) => request<void>('DELETE', `${API}/securities/${id}`),
   listPortfolios: () => request<Portfolio[]>('GET', `${API}/portfolios`),
-  /** Without asOfDate: every holding period, unvalued. With it: the holdings in force on that date, valued. */
+  /**
+   * The holdings of the portfolio and of all its sub-portfolios. Without asOfDate: every holding period, unvalued.
+   * With it: the holdings in force on that date, valued.
+   */
   listHoldings: (portfolioId: number, asOfDate?: string) =>
     request<Holding[]>('GET', `${API}/portfolios/${portfolioId}/holdings${asOfDate ? `?asOfDate=${asOfDate}` : ''}`),
   /** The most recent transactions in one currency (default: the currency of the latest transaction). */
@@ -295,7 +303,7 @@ export const api = {
     request<TransactionList>('GET',
       `${API}/portfolios/${portfolioId}/transactions${currency ? `?currency=${encodeURIComponent(currency)}` : ''}`),
   listCurrencies: () => request<Currency[]>('GET', `${API}/currencies`),
-  /** The cash balance in each currency in force on the date (the latest if omitted). */
+  /** The cash balances of the portfolio and its sub-portfolios in force on the date (the latest if omitted). */
   getCashBalances: (portfolioId: number, asOfDate?: string) =>
     request<CashSummary>('GET', `${API}/cash?portfolioId=${portfolioId}${asOfDate ? `&asOfDate=${asOfDate}` : ''}`),
   /** A price for a trade: the latest close on or before the date, from the price table or else the market. */

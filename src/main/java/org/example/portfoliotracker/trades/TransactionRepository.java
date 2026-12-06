@@ -16,6 +16,26 @@ public interface TransactionRepository extends JpaRepository<PortfolioTransactio
     record TradeLine(Long securityId, BigDecimal quantity, BigDecimal price) {
     }
 
+    /** A trade in one portfolio. */
+    record PortfolioTradeLine(Long portfolioId, Long securityId, BigDecimal quantity, BigDecimal price) {
+        public TradeLine line() {
+            return new TradeLine(securityId, quantity, price);
+        }
+    }
+
+    /**
+     * The BUY and SELL trades in the given securities, in any of the given portfolios, dated on or before asOf,
+     * grouped by portfolio and security and in the order they happened (by date, then by when they were recorded).
+     */
+    @Query("select new org.example.portfoliotracker.trades.TransactionRepository$PortfolioTradeLine("
+            + "t.portfolioId, t.securityId, t.quantity, t.price) from PortfolioTransaction t "
+            + "where t.portfolioId in :portfolioIds and t.securityId in :securityIds "
+            + "and t.type in ('BUY', 'SELL') and t.date <= :asOf "
+            + "order by t.portfolioId, t.securityId, t.date, t.id")
+    List<PortfolioTradeLine> findTradesInPortfolios(@Param("portfolioIds") Collection<Long> portfolioIds,
+                                                    @Param("securityIds") Collection<Long> securityIds,
+                                                    @Param("asOf") LocalDate asOf);
+
     /**
      * The portfolio trades (BUY and SELL) in the given securities dated on or before asOf, grouped by security
      * and in the order they happened (by date, then by when they were recorded).
@@ -48,4 +68,38 @@ public interface TransactionRepository extends JpaRepository<PortfolioTransactio
 
     /** Every transaction of a portfolio in a currency, in the order they happened (by date, then id). */
     List<PortfolioTransaction> findByPortfolioIdAndCurrencyOrderByDateAscIdAsc(Long portfolioId, String currency);
+
+    /** A deposit or withdrawal together with the portfolio it belongs to. */
+    interface CashRow {
+        Long getId();
+        Long getPortfolioId();
+        String getPortfolioName();
+        LocalDate getDate();
+        String getType();
+        BigDecimal getCashAmount();
+        String getCurrency();
+        BigDecimal getRunningBalance();
+        String getDescription();
+    }
+
+    /**
+     * The 100 most recent deposits and withdrawals of a portfolio and of every portfolio below it, at any depth,
+     * newest first, in one query (a recursive common table expression walks down through parent_id).
+     */
+    @Query(nativeQuery = true, value = """
+            WITH RECURSIVE tree(id) AS (
+                SELECT id FROM portfolio WHERE id = :portfolioId
+                UNION ALL
+                SELECT c.id FROM portfolio c JOIN tree t ON c.parent_id = t.id)
+            SELECT t.id AS "id", t.portfolio_id AS "portfolioId", p.name AS "portfolioName", t.date AS "date",
+                   t.type AS "type", t.cash_amount AS "cashAmount", t.currency AS "currency",
+                   t.running_balance AS "runningBalance", t.description AS "description"
+            FROM transaction t
+            JOIN tree ON tree.id = t.portfolio_id
+            JOIN portfolio p ON p.id = t.portfolio_id
+            WHERE t.type IN ('DEPOSIT', 'WITHDRAWAL')
+            ORDER BY t.date DESC, t.id DESC
+            LIMIT 100
+            """)
+    List<CashRow> findRecentCashUnderPortfolio(@Param("portfolioId") Long portfolioId);
 }

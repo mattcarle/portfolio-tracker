@@ -27,12 +27,6 @@ export function hierarchy(portfolios: Portfolio[]) {
   return { entries, childrenOf };
 }
 
-/** Ids of the portfolios that hold securities (those with no sub-portfolios) at or beneath this one. */
-export function leafIdsUnder(id: number, childrenOf: Map<number, Portfolio[]>): number[] {
-  const kids = childrenOf.get(id);
-  return kids ? kids.flatMap((k) => leafIdsUnder(k.id, childrenOf)) : [id];
-}
-
 /** The option text for a portfolio in a drop-down: its name after those of its parents, e.g. "Pensions - SIPP". */
 export function portfolioLabel({ portfolio, path }: Entry): string {
   return `${path}${portfolio.active ? '' : ' (inactive)'}`;

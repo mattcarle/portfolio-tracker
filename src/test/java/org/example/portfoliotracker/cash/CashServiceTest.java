@@ -209,4 +209,46 @@ class CashServiceTest extends DatabaseTestSupport {
         assertThat(summary.transactions()).extracting(CashDto::date).containsExactly(
                 LocalDate.parse("2026-02-03"), LocalDate.parse("2026-02-02"), LocalDate.parse("2026-02-01"));
     }
+
+    long subPortfolio(long parent, String name) {
+        return portfolios.save(new org.example.portfoliotracker.portfolios.Portfolio(
+                users.findByUsername(owner).orElseThrow().getId(), parent, name, null, true)).getId();
+    }
+
+    void depositIn(long portfolio, String date, String amount, String currency) {
+        cash.create(owner, new CashRequest(portfolio, LocalDate.parse(date), d(amount), currency, null, null, null));
+    }
+
+    @Test
+    void theSummaryOfAPortfolioIncludesAllItsSubPortfoliosAtAnyDepth() {
+        long child = subPortfolio(pf, "Child");
+        long grandchild = subPortfolio(child, "Grandchild");
+        long sibling = subPortfolio(pf, "Sibling");
+        long unrelated = newPortfolio(newUser("someone-else"));
+        move("2026-02-01", "10", "GBP");
+        depositIn(child, "2026-02-02", "20", "GBP");
+        depositIn(grandchild, "2026-02-03", "30", "GBP");
+        depositIn(grandchild, "2026-02-04", "40", "USD");
+        depositIn(sibling, "2026-02-05", "50", "GBP");
+        cash.create("someone-else", new CashRequest(unrelated, LocalDate.parse("2026-02-06"), d("99"), "GBP", null, null, null));
+
+        CashSummaryDto all = cash.summary(owner, pf);
+
+        assertThat(all.balances()).extracting(CashSummaryDto.Balance::portfolioName, CashSummaryDto.Balance::currency)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple("Child", "GBP"),
+                        org.assertj.core.groups.Tuple.tuple("Grandchild", "GBP"),
+                        org.assertj.core.groups.Tuple.tuple("Grandchild", "USD"),
+                        org.assertj.core.groups.Tuple.tuple("Sibling", "GBP"),
+                        org.assertj.core.groups.Tuple.tuple("Test portfolio", "GBP"));
+        assertThat(all.balances()).filteredOn(b -> b.portfolioId() == grandchild && b.currency().equals("GBP"))
+                .singleElement().satisfies(b -> assertThat(b.amount()).isEqualByComparingTo("30"));
+        assertThat(all.transactions()).extracting(CashDto::portfolioName)
+                .containsExactly("Sibling", "Grandchild", "Grandchild", "Child", "Test portfolio");
+
+        // as of a date, and for a sub-portfolio only its own subtree
+        assertThat(cash.summary(owner, pf, LocalDate.parse("2026-02-02")).balances())
+                .extracting(CashSummaryDto.Balance::portfolioName).containsExactly("Child", "Test portfolio");
+        assertThat(cash.summary(owner, child).balances()).extracting(CashSummaryDto.Balance::portfolioName)
+                .containsExactly("Child", "Grandchild", "Grandchild");
+    }
 }

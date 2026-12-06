@@ -4,7 +4,6 @@ import { api, type Currency, type Holding } from '../api';
 import { localeDate } from '../dates';
 import { FormError } from '../components/ui';
 import { usePortfolios } from '../PortfolioContext';
-import { leafIdsUnder } from '../portfolios';
 
 /** Today's date in the browser's time zone, as yyyy-mm-dd. */
 function today(): string {
@@ -208,7 +207,7 @@ function HoldingsTable({ rows, digits, cash }: { rows: Row[]; digits: number; ca
 // ---- page -------------------------------------------------------------------------------------------------------
 
 export default function HoldingsPage() {
-  const { portfolios, error: portfoliosError, entries, childrenOf, selected } = usePortfolios();
+  const { portfolios, error: portfoliosError, entries, selected } = usePortfolios();
   const [currencies, setCurrencies] = useState<Currency[]>([]);
   const [asOf, setAsOf] = useState(today);
   const [holdings, setHoldings] = useState<Holding[] | null>(null);
@@ -222,42 +221,40 @@ export default function HoldingsPage() {
   }, []);
 
   const selectedId = selected?.id;
-  const leafIds = useMemo(
-    () => (selectedId === undefined ? [] : leafIdsUnder(selectedId, childrenOf)),
-    [selectedId, childrenOf],
-  );
 
   // reloaded when the portfolio or the date changes
   useEffect(() => {
     setHoldings(null);
-    if (!asOf || leafIds.length === 0) return;
+    if (!asOf || selectedId === undefined) return;
     let stale = false;
     setError(null);
-    Promise.all(leafIds.map((id) => api.listHoldings(id, asOf)))
-      .then((loaded) => { if (!stale) setHoldings(loaded.flat()); })
+    // the server returns the holdings of the portfolio and of all its sub-portfolios
+    api.listHoldings(selectedId, asOf)
+      .then((loaded) => { if (!stale) setHoldings(loaded); })
       .catch((err) => {
         if (!stale) setError(err instanceof Error ? err.message : 'Could not load holdings.');
       });
     return () => { stale = true; };
-  }, [leafIds, asOf]);
+  }, [selectedId, asOf]);
 
   // the cash balances, loaded when asked for and reloaded when the portfolio or the date changes
   useEffect(() => {
     setCash(null);
-    if (!showCash || !asOf || leafIds.length === 0) return;
+    if (!showCash || !asOf || selectedId === undefined) return;
     let stale = false;
-    Promise.all(leafIds.map((id) => api.getCashBalances(id, asOf)))
+    // one request: the server returns the balances of the portfolio and of all its sub-portfolios
+    api.getCashBalances(selectedId, asOf)
       .then((loaded) => {
         if (stale) return;
         const totals = new Map<string, number>();
-        for (const b of loaded.flatMap((s) => s.balances)) totals.set(b.currency, (totals.get(b.currency) ?? 0) + b.amount);
+        for (const b of loaded.balances) totals.set(b.currency, (totals.get(b.currency) ?? 0) + b.amount);
         setCash(totals);
       })
       .catch((err) => {
         if (!stale) setError(err instanceof Error ? err.message : 'Could not load cash balances.');
       });
     return () => { stale = true; };
-  }, [leafIds, asOf, showCash]);
+  }, [selectedId, asOf, showCash]);
 
   // holdings grouped by currency, in order of currency code; a currency with only cash gets a group too
   const groups = useMemo(() => {

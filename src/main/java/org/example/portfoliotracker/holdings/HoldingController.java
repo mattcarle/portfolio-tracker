@@ -25,8 +25,8 @@ public class HoldingController {
     }
 
     @GetMapping
-    @Operation(summary = "List a portfolio's holdings",
-            description = "Holdings of one of the current user's portfolios, by security name then start date. "
+    @Operation(summary = "List the holdings of a portfolio and its sub-portfolios",
+            description = "Holdings of one of the current user's portfolios and of all its sub-portfolios, at any depth, by security name then start date; each holding carries the id and name of the portfolio it belongs to (they are not added up across portfolios). "
                     + "Without asOfDate: every holding period, past and current (a null toDate means current), "
                     + "with no valuation. With asOfDate (yyyy-mm-dd): only the holdings in force on that date, each "
                     + "with marketValue = quantity x the latest closing price on or before that date, in the "

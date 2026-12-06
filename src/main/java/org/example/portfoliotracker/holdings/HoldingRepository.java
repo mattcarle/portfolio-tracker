@@ -2,6 +2,11 @@ package org.example.portfoliotracker.holdings;
 
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
 
 import java.util.List;
 
@@ -12,4 +17,34 @@ public interface HoldingRepository extends JpaRepository<Holding, Long> {
 
     @EntityGraph(attributePaths = {"security", "security.identifiers"})
     List<Holding> findByPortfolioIdOrderBySecurityNameAscFromDateAsc(Long portfolioId);
+
+    /** A holding row together with the portfolio it belongs to. */
+    interface HoldingRow {
+        Long getId();
+        Long getPortfolioId();
+        String getPortfolioName();
+        Long getSecurityId();
+        LocalDate getFromDate();
+        LocalDate getToDate();
+        BigDecimal getQuantity();
+    }
+
+    /**
+     * The holding rows of a portfolio and of every portfolio below it, at any depth, in one query: a recursive
+     * common table expression walks down from the portfolio through parent_id. Each row carries the id and name of
+     * the portfolio it belongs to.
+     */
+    @Query(nativeQuery = true, value = """
+            WITH RECURSIVE tree(id) AS (
+                SELECT id FROM portfolio WHERE id = :portfolioId
+                UNION ALL
+                SELECT c.id FROM portfolio c JOIN tree t ON c.parent_id = t.id)
+            SELECT h.id AS "id", h.portfolio_id AS "portfolioId", p.name AS "portfolioName",
+                   h.security_id AS "securityId", h.from_date AS "fromDate", h.to_date AS "toDate",
+                   h.quantity AS "quantity"
+            FROM holding h
+            JOIN tree ON tree.id = h.portfolio_id
+            JOIN portfolio p ON p.id = h.portfolio_id
+            """)
+    List<HoldingRow> findUnderPortfolio(@Param("portfolioId") Long portfolioId);
 }

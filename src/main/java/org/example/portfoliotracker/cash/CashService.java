@@ -2,6 +2,7 @@ package org.example.portfoliotracker.cash;
 
 import org.example.portfoliotracker.currencies.Currency;
 import org.example.portfoliotracker.currencies.CurrencyRepository;
+import org.example.portfoliotracker.portfolios.Portfolio;
 import org.example.portfoliotracker.portfolios.PortfolioService;
 import org.example.portfoliotracker.trades.CashBalance;
 import org.example.portfoliotracker.trades.CashBalanceRepository;
@@ -43,7 +44,7 @@ public class CashService {
      * be in the past. Nothing is written if the request is rejected.
      */
     public CashDto create(String username, CashRequest req) {
-        portfolios.lockOwned(username, req.portfolioId());   // 404 unless it is the user's; serialises changes
+        Portfolio portfolio = portfolios.lockOwned(username, req.portfolioId());   // 404 unless it is the user's; serialises changes
 
         BigDecimal amount = req.amount();
         LocalDate date = req.date();
@@ -78,12 +79,12 @@ public class CashService {
         String reference = req.reference() == null || req.reference().isBlank() ? null : req.reference().trim();
         PortfolioTransaction tx = transactions.saveAndFlush(new PortfolioTransaction(req.portfolioId(), date, null,
                 req.settlementDate(), type, description, null, null, reference, amount, currency, newBalance));
-        return new CashDto(tx.getId(), req.portfolioId(), date, type, amount, currency, newBalance, description);
+        return new CashDto(tx.getId(), req.portfolioId(), portfolio.getName(), date, type, amount, currency, newBalance, description);
     }
 
     /**
-     * The portfolio's latest cash balance in each currency and its most recent deposits and withdrawals
-     * (404 if not the user's).
+     * The cash position of the portfolio and of all its sub-portfolios (404 if the portfolio is not the user's):
+     * the latest balance in each currency of each of them and their most recent deposits and withdrawals.
      */
     @Transactional(readOnly = true)
     public CashSummaryDto summary(String username, long portfolioId) {
@@ -94,18 +95,14 @@ public class CashService {
     @Transactional(readOnly = true)
     public CashSummaryDto summary(String username, long portfolioId, LocalDate asOfDate) {
         portfolios.get(username, portfolioId);
-        List<CashBalance> rows = asOfDate == null
-                ? cashBalances.findLatestPerCurrency(portfolioId)
-                : cashBalances.findLatestOnOrBefore(portfolioId, asOfDate);
-        List<CashSummaryDto.Balance> balances = rows.stream()
-                .map(b -> new CashSummaryDto.Balance(b.getAsOfDate(), b.getBalance(), b.getCurrency()))
+        LocalDate asOf = asOfDate == null ? LocalDate.of(9999, 12, 31) : asOfDate;
+        List<CashSummaryDto.Balance> balances = cashBalances.findUnderPortfolioAsOf(portfolioId, asOf).stream()
+                .map(b -> new CashSummaryDto.Balance(b.getPortfolioId(), b.getPortfolioName(), b.getAsOfDate(),
+                        b.getBalance(), b.getCurrency()))
                 .toList();
-        List<CashDto> transactions = this.transactions
-                .findTop100ByPortfolioIdAndTypeInOrderByDateDescIdDesc(portfolioId,
-                        List.of(PortfolioTransaction.TYPE_DEPOSIT, PortfolioTransaction.TYPE_WITHDRAWAL))
-                .stream()
-                .map(t -> new CashDto(t.getId(), t.getPortfolioId(), t.getDate(), t.getType(), t.getCashAmount(),
-                        t.getCurrency(), t.getRunningBalance(), t.getDescription()))
+        List<CashDto> transactions = this.transactions.findRecentCashUnderPortfolio(portfolioId).stream()
+                .map(t -> new CashDto(t.getId(), t.getPortfolioId(), t.getPortfolioName(), t.getDate(), t.getType(),
+                        t.getCashAmount(), t.getCurrency(), t.getRunningBalance(), t.getDescription()))
                 .toList();
         return new CashSummaryDto(balances, transactions);
     }

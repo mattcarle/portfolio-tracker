@@ -28,9 +28,10 @@ public class CashController {
     }
 
     @GetMapping
-    @Operation(summary = "Get a portfolio's cash balance and cash transactions",
-            description = "The latest cash balance in each currency (empty if none) and the 100 most recent "
-                    + "deposits and withdrawals, newest first. With asOfDate (yyyy-mm-dd), the balances are those in "
+    @Operation(summary = "Get the cash balances and cash transactions of a portfolio and its sub-portfolios",
+            description = "For the portfolio and all its sub-portfolios, at any depth: the latest cash balance in each "
+                    + "currency (empty if none), each with the id and name of its portfolio and not added up, and the "
+                    + "100 most recent deposits and withdrawals, newest first. With asOfDate (yyyy-mm-dd), the balances are those in "
                     + "force on that date. 404 if the portfolio is not yours.")
     public CashSummaryDto get(Authentication auth, @RequestParam long portfolioId,
                               @RequestParam(required = false)

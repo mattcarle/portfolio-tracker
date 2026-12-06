@@ -9,7 +9,8 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 
 /**
- * One holding period of a security. When the list was requested as of a date, {@code price} is the latest
+ * One holding period of a security in one portfolio ({@code portfolioId} and {@code portfolioName}: the listing of a
+ * portfolio includes the holdings of all its sub-portfolios). When the list was requested as of a date, {@code price} is the latest
  * closing price on or before that date, {@code priceDate} the date it is for, and {@code marketValue} the
  * quantity times that price in the security's currency. All three are null if no date was asked for or the
  * security has no price on or before it.
@@ -21,7 +22,7 @@ import java.time.LocalDate;
  * {@code dayGain} the change in the holding's value since then: quantity x (price - previousPrice). Both are null if
  * there is no such earlier price. It assumes the quantity held did not change in between.
  */
-public record HoldingDto(Long id, Long securityId, String securityName, String symbol, String currency,
+public record HoldingDto(Long id, Long portfolioId, String portfolioName, Long securityId, String securityName, String symbol, String currency,
                          LocalDate fromDate, LocalDate toDate, BigDecimal quantity,
                          BigDecimal price, LocalDate priceDate, BigDecimal marketValue,
                          BigDecimal bookValue, BigDecimal averagePrice,
@@ -33,9 +34,8 @@ public record HoldingDto(Long id, Long securityId, String securityName, String s
      * @param cost          the cost of the quantity held (average cost method, unrounded), or null
      * @param valueDecimals decimal places for the values (the currency's minor units), or null for 4
      */
-    static HoldingDto from(Holding h, Price price, Price previous, BigDecimal cost, Integer valueDecimals) {
+    static HoldingDto from(HoldingRepository.HoldingRow h, Security s, Price price, Price previous, BigDecimal cost, Integer valueDecimals) {
         int decimals = valueDecimals == null ? 4 : valueDecimals;
-        Security s = h.getSecurity();
         BigDecimal marketValue = price == null ? null
                 : h.getQuantity().multiply(price.getPrice())
                         .setScale(decimals, RoundingMode.HALF_UP);
@@ -45,7 +45,7 @@ public record HoldingDto(Long id, Long securityId, String securityName, String s
         BigDecimal dayGain = price == null || previous == null ? null
                 : h.getQuantity().multiply(price.getPrice().subtract(previous.getPrice()))
                         .setScale(decimals, RoundingMode.HALF_UP);
-        return new HoldingDto(h.getId(), s.getId(), s.getName(), s.identifier(IdentifierType.TICKER), s.getCurrency(),
+        return new HoldingDto(h.getId(), h.getPortfolioId(), h.getPortfolioName(), s.getId(), s.getName(), s.identifier(IdentifierType.TICKER), s.getCurrency(),
                 h.getFromDate(), h.getToDate(), h.getQuantity(),
                 price == null ? null : price.getPrice(), price == null ? null : price.getDate(), marketValue,
                 bookValue, averagePrice, previous == null ? null : previous.getPrice(), dayGain);

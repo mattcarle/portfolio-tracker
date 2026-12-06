@@ -148,7 +148,12 @@ export default function TransactionsPage() {
     if (portfolioId === null) return;
     let stale = false;
     api.getCashBalances(portfolioId)
-      .then((c) => { if (!stale) setCashBalances(new Map(c.balances.map((b) => [b.currency, b.amount]))); })
+      .then((c) => {
+        if (stale) return;
+        const totals = new Map<string, number>();
+        for (const b of c.balances) totals.set(b.currency, (totals.get(b.currency) ?? 0) + b.amount);
+        setCashBalances(totals);
+      })
       .catch(() => { /* the balance is only a hint */ });
     return () => { stale = true; };
   }, [portfolioId, reload]);

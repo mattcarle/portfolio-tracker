@@ -5,12 +5,14 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * A portfolio's cash position: its latest balance in each currency it has held (by currency) and its most
- * recent deposits and withdrawals in any currency, newest first. In each transaction {@code cashBalance} is
- * the balance in that transaction's currency after it.
+ * The cash position of a portfolio and of all its sub-portfolios, at any depth: the balance in each currency each
+ * of them has held, and their 100 most recent deposits and withdrawals in any currency, newest first. Every
+ * balance and transaction says which portfolio it belongs to; nothing is added up across portfolios. In each
+ * transaction {@code cashBalance} is the balance in that transaction's currency after it.
  */
 public record CashSummaryDto(List<Balance> balances, List<CashDto> transactions) {
 
-    public record Balance(LocalDate asOfDate, BigDecimal amount, String currency) {
+    public record Balance(Long portfolioId, String portfolioName, LocalDate asOfDate, BigDecimal amount,
+                          String currency) {
     }
 }
