@@ -12,6 +12,7 @@ const TYPES: { value: TransactionType; label: string }[] = [
   { value: 'SELL', label: 'Sell' },
   { value: 'DEPOSIT', label: 'Deposit' },
   { value: 'WITHDRAWAL', label: 'Withdrawal' },
+  { value: 'DIVIDEND', label: 'Dividend' },
 ];
 
 type TradeField = 'quantity' | 'price' | 'amount';
@@ -50,6 +51,9 @@ function derive(field: TradeField, given: Record<TradeField, string>, minorUnits
 
 const typeLabel = (t: TransactionType) => TYPES.find((x) => x.value === t)?.label ?? t;
 const isTrade = (t: TransactionType) => t === 'BUY' || t === 'SELL';
+
+/** The tab a transaction type is entered on. */
+const tabOf = (t: TransactionType): Tab => (isTrade(t) ? 'trade' : t === 'DIVIDEND' ? 'dividend' : 'cash');
 
 // the API accepts up to 14 (quantity, price) or 15 (amount) integer digits and 6 or 4 decimal digits
 const QUANTITY_RE = /^\d{1,14}(\.\d{1,6})?$/;
@@ -141,6 +145,7 @@ export default function TransactionsPage() {
   }, [portfolioId, listCurrency, reload]);
 
   const trade = isTrade(type);
+  const dividend = type === 'DIVIDEND';
 
   // the cash balances, reloaded when a transaction has been recorded, edited or deleted
   useEffect(() => {
@@ -184,10 +189,10 @@ export default function TransactionsPage() {
       .catch(() => { /* no suggestion: the price is entered by hand */ });
     return () => { stale = true; };
   }, [editing, trade, securityId, date, suggestAgain]);
-  const security = trade ? securities?.find((s) => String(s.id) === securityId) ?? null : null;
+  const security = trade || dividend ? securities?.find((s) => String(s.id) === securityId) ?? null : null;
   // a deposit or withdrawal is in the chosen currency, by default the one being listed
   const depositCurrency = cashCurrency || list?.currency || '';
-  const currency = trade ? security?.currency ?? '' : depositCurrency;
+  const currency = trade || dividend ? security?.currency ?? '' : depositCurrency;
   const minorUnits = currencies.find((c) => c.code === currency)?.minorUnits ?? 2;
 
   // Quantity, price and amount of a trade: given two of them, the third is worked out. The two the user edited last
@@ -228,11 +233,16 @@ export default function TransactionsPage() {
       if (!AMOUNT_RE.test(effective.amount.trim())) return 'Enter the amount of the trade.';
       return null;
     }
-    if (!depositCurrency) return 'Choose a currency.';
+    if (dividend) {
+      if (!security) return 'Choose a security.';
+      if (!security.currency) return 'This security has no currency, so a dividend cannot be paid in cash.';
+    } else if (!depositCurrency) {
+      return 'Choose a currency.';
+    }
     if (!AMOUNT_RE.test(amountText.trim()) || Number(amountText) <= 0) return 'Enter an amount greater than zero.';
     const decimals = amountText.trim().split('.')[1]?.length ?? 0;
     if (decimals > minorUnits) {
-      return `${depositCurrency} amounts allow ${minorUnits === 0 ? 'whole numbers only'
+      return `${currency} amounts allow ${minorUnits === 0 ? 'whole numbers only'
         : `up to ${minorUnits} decimal place${minorUnits === 1 ? '' : 's'}`}.`;
     }
     return null;
@@ -254,14 +264,14 @@ export default function TransactionsPage() {
 
   function chooseTab(next: Tab) {
     setTab(next);
-    setType(next === 'cash' ? 'DEPOSIT' : 'BUY');   // the first type of the tab
+    setType(next === 'cash' ? 'DEPOSIT' : next === 'dividend' ? 'DIVIDEND' : 'BUY');   // the first type of the tab
     setError(null);
     setNotice(null);
   }
 
   function startEdit(t: TransactionItem) {
     setEditing(t);
-    setTab(isTrade(t.type) ? 'trade' : 'cash');
+    setTab(tabOf(t.type));
     setType(t.type);
     setDate(t.date);
     setSettlementDate(t.settlementDate ?? '');
@@ -318,7 +328,9 @@ export default function TransactionsPage() {
           reference: reference.trim() || null,
           ...(trade
             ? { quantity: type === 'BUY' ? Number(effQuantity) : -Number(effQuantity), price: Number(effPrice) }
-            : { amount: type === 'DEPOSIT' ? Number(amountText) : -Number(amountText), currency: depositCurrency }),
+            : dividend
+              ? { amount: Number(amountText) }
+              : { amount: type === 'DEPOSIT' ? Number(amountText) : -Number(amountText), currency: depositCurrency }),
         });
         setEditing(null);
         setDate(today());
@@ -338,6 +350,15 @@ export default function TransactionsPage() {
           quantity: type === 'BUY' ? Number(effQuantity) : -Number(effQuantity),
           price: Number(effPrice),
           description: null,
+          reference: reference.trim() || null,
+        });
+      } else if (dividend) {
+        await api.createDividend({
+          portfolioId,
+          securityId: security!.id,
+          date,
+          settlementDate: settlementDate || null,
+          amount: Number(amountText),
           reference: reference.trim() || null,
         });
       } else {
@@ -382,7 +403,7 @@ export default function TransactionsPage() {
 
   const amountField = (
     <div className="field">
-      <label htmlFor="tx-amount">Amount</label>
+      <label htmlFor="tx-amount">Amount{dividend && currency ? ` (${currency})` : ''}</label>
       <input id="tx-amount" value={amount} inputMode="decimal" maxLength={21} placeholder="0.00"
              onChange={(e) => (trade ? editTradeField('amount', e.target.value) : setAmountText(e.target.value))} />
       {type === 'BUY' && tradeValue !== null && currency && (
@@ -423,7 +444,7 @@ export default function TransactionsPage() {
               </button>
             ))}
           </div>
-          {tab !== 'trade' && tab !== 'cash' ? (
+          {tab === 'transfer' ? (
             <p className="muted" role="tabpanel" aria-labelledby={`tab-${tab}`}>
               {TABS.find((t) => t.value === tab)?.label} transactions are not available yet.
             </p>
@@ -432,15 +453,15 @@ export default function TransactionsPage() {
           <div className="form-grid">
             <div className="field">
               <label htmlFor="tx-type">Transaction Type</label>
-              <select id="tx-type" value={type} onChange={(e) => { setType(e.target.value as TransactionType); setError(null); }}>
-                {TYPES.filter((t) => isTrade(t.value) === (tab === 'trade'))
+              <select id="tx-type" value={type} disabled={dividend} onChange={(e) => { setType(e.target.value as TransactionType); setError(null); }}>
+                {TYPES.filter((t) => tabOf(t.value) === tab)
                   .map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
               </select>
             </div>
 
-            {!trade && <>{currencyField}{amountField}</>}
+            {tab === 'cash' && <>{currencyField}{amountField}</>}
 
-            {trade && (
+            {(trade || dividend) && (
                 <div className="field">
                   <label htmlFor="tx-security">Security</label>
                   <select id="tx-security" value={securityId} disabled={editing !== null}
@@ -498,6 +519,7 @@ export default function TransactionsPage() {
             )}
 
             {trade && <>{amountField}{currencyField}</>}
+            {dividend && amountField}
 
             <div className="field">
               <label htmlFor="tx-reference">Reference (optional)</label>

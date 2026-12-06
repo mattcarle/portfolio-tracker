@@ -89,10 +89,12 @@ public class TransactionService {
             throw bad("The settlement date cannot be before the date.");
         }
 
+        boolean trade = tx.isTrade();
+        boolean dividend = PortfolioTransaction.TYPE_DIVIDEND.equals(tx.getType());
         Security security = null;
         String newCurrency;
         BigDecimal newCash;
-        if (tx.getSecurityId() != null) {
+        if (trade) {
             // a trade: the security (and so the currency) stays
             security = securities.findById(tx.getSecurityId()).orElseThrow(() -> bad("The security does not exist."));
             if (req.quantity() == null || req.price() == null) throw bad("Enter the quantity and the price.");
@@ -106,17 +108,19 @@ public class TransactionService {
             for (Op op : ops(oldDate, tx.getQuantity().negate(), req.date(), req.quantity())) {
                 holdingLedger.apply(portfolioId, security, op.date(), op.delta());
             }
+        } else if (dividend) {
+            // a dividend: the security (and so the currency) stays; the amount is cash in
+            security = securities.findById(tx.getSecurityId()).orElseThrow(() -> bad("The security does not exist."));
+            if (req.amount() == null || req.amount().signum() <= 0) throw bad("Enter an amount greater than zero.");
+            if (security.getCurrency() == null) throw bad("The security has no currency, so the dividend cannot be paid in cash.");
+            newCurrency = security.getCurrency().toUpperCase(Locale.ROOT);
+            checkAmount(req.amount(), newCurrency, cashCurrency(newCurrency));
+            newCash = req.amount();
         } else {
             if (req.amount() == null || req.currency() == null) throw bad("Enter the amount and the currency.");
             if (req.amount().signum() == 0) throw bad("Amount cannot be zero.");
             newCurrency = req.currency().toUpperCase(Locale.ROOT);
-            Currency ccy = cashCurrency(newCurrency);
-            int decimals = ccy.getMinorUnits();
-            if (req.amount().stripTrailingZeros().scale() > decimals) {
-                throw bad(newCurrency + " amounts allow " + (decimals == 0 ? "whole numbers only"
-                        : "up to " + decimals + " decimal place" + (decimals == 1 ? "" : "s")) + ".");
-            }
-            if (req.amount().abs().compareTo(CashBalance.MAX_AMOUNT) >= 0) throw bad("The amount is too large.");
+            checkAmount(req.amount(), newCurrency, cashCurrency(newCurrency));
             newCash = req.amount();
         }
 
@@ -129,15 +133,16 @@ public class TransactionService {
             cashLedger.apply(portfolioId, oldCurrency, oldDate, oldCash.negate());
         }
 
-        String type = security != null
+        String type = trade
                 ? (req.quantity().signum() > 0 ? PortfolioTransaction.TYPE_BUY : PortfolioTransaction.TYPE_SELL)
+                : dividend ? PortfolioTransaction.TYPE_DIVIDEND
                 : (newCash.signum() > 0 ? PortfolioTransaction.TYPE_DEPOSIT : PortfolioTransaction.TYPE_WITHDRAWAL);
-        tx.update(req.date(), req.settlementDate(), type, security == null ? null : req.quantity(),
-                security == null ? null : req.price(), blankToNull(req.reference()), newCash, newCurrency);
+        tx.update(req.date(), req.settlementDate(), type, trade ? req.quantity() : null,
+                trade ? req.price() : null, blankToNull(req.reference()), newCash, newCurrency);
         for (String c : new LinkedHashSet<>(List.of(oldCurrency, newCurrency))) {
             cashLedger.recomputeRunningBalances(portfolioId, c);
         }
-        if (security != null) {
+        if (trade) {
             events.publishEvent(new SecurityTradedEvent(security.getId(), req.date()));
         }
         return TransactionDto.from(tx, security);
@@ -153,7 +158,7 @@ public class TransactionService {
         portfolios.lockOwned(username, portfolioId);
         PortfolioTransaction tx = find(portfolioId, id);
         String currency = tx.getCurrency().trim();
-        if (tx.getSecurityId() != null) {
+        if (tx.isTrade()) {
             Security security = securities.findById(tx.getSecurityId())
                     .orElseThrow(() -> bad("The security does not exist."));
             holdingLedger.apply(portfolioId, security, tx.getDate(), tx.getQuantity().negate());
@@ -189,6 +194,16 @@ public class TransactionService {
     private PortfolioTransaction find(long portfolioId, long id) {
         return transactions.findById(id).filter(t -> t.getPortfolioId() == portfolioId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Transaction not found."));
+    }
+
+    /** The amount must fit the currency's minor units and the balance columns. */
+    private static void checkAmount(BigDecimal amount, String currency, Currency ccy) {
+        int decimals = ccy.getMinorUnits();
+        if (amount.stripTrailingZeros().scale() > decimals) {
+            throw bad(currency + " amounts allow " + (decimals == 0 ? "whole numbers only"
+                    : "up to " + decimals + " decimal place" + (decimals == 1 ? "" : "s")) + ".");
+        }
+        if (amount.abs().compareTo(CashBalance.MAX_AMOUNT) >= 0) throw bad("The amount is too large.");
     }
 
     private Currency cashCurrency(String code) {

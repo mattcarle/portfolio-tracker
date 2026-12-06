@@ -21,6 +21,7 @@ public class PortfolioTransaction {
     public static final String TYPE_SELL = "SELL";
     public static final String TYPE_DEPOSIT = "DEPOSIT";
     public static final String TYPE_WITHDRAWAL = "WITHDRAWAL";
+    public static final String TYPE_DIVIDEND = "DIVIDEND";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -99,6 +100,8 @@ public class PortfolioTransaction {
     }
 
     public void setRunningBalance(BigDecimal runningBalance) { this.runningBalance = runningBalance; }
+
+    public boolean isTrade() { return TYPE_BUY.equals(type) || TYPE_SELL.equals(type); }
 
     public Long getId() { return id; }
     public Long getPortfolioId() { return portfolioId; }
