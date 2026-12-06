@@ -115,3 +115,10 @@ databaseChangeLog:
       changes:
         - sqlFile:
             path: db/changelog/012-portfolio-description.sql
+
+  - changeSet:
+      id: 013-transaction-linked
+      author: portfolio-tracker
+      changes:
+        - sqlFile:
+            path: db/changelog/013-transaction-linked.sql

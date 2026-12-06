@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -82,6 +83,9 @@ public class TransactionService {
     public TransactionDto update(String username, long portfolioId, long id, TransactionUpdateRequest req) {
         portfolios.lockOwned(username, portfolioId);
         PortfolioTransaction tx = find(portfolioId, id);
+        if (PortfolioTransaction.TYPE_TRANSFER.equals(tx.getType())) {
+            throw bad("A transfer cannot be edited: delete it and enter it again.");
+        }
         LocalDate oldDate = tx.getDate();
         String oldCurrency = tx.getCurrency().trim();
         BigDecimal oldCash = tx.getCashAmount();
@@ -149,24 +153,43 @@ public class TransactionService {
     }
 
     /**
-     * Deletes a transaction and undoes its effect on the holding and cash history. Rejected (400) if that would
+     * Deletes a transaction and undoes its effect on the holding and cash history (for a transfer, both of its legs). Rejected (400) if that would
      * make the holding or the cash balance negative on any date (for example deleting a deposit that pays for a
      * later purchase). 404 if the portfolio or transaction is not the user's.
      */
     @Transactional
     public void delete(String username, long portfolioId, long id) {
-        portfolios.lockOwned(username, portfolioId);
-        PortfolioTransaction tx = find(portfolioId, id);
-        String currency = tx.getCurrency().trim();
-        if (tx.isTrade()) {
-            Security security = securities.findById(tx.getSecurityId())
-                    .orElseThrow(() -> bad("The security does not exist."));
-            holdingLedger.apply(portfolioId, security, tx.getDate(), tx.getQuantity().negate());
+        portfolios.get(username, portfolioId);   // 404 unless the portfolio is the user's
+        PortfolioTransaction first = find(portfolioId, id);
+        PortfolioTransaction other = first.getLinkedTransactionId() == null ? null
+                : transactions.findById(first.getLinkedTransactionId()).orElse(null);
+
+        // lock the portfolio of each leg of a transfer, lowest id first so that concurrent changes cannot deadlock
+        List<Long> toLock = new ArrayList<>(new TreeSet<>(other == null
+                ? List.of(portfolioId) : List.of(portfolioId, other.getPortfolioId())));
+        for (Long locked : toLock) {
+            portfolios.lockOwned(username, locked);
         }
-        cashLedger.apply(portfolioId, currency, tx.getDate(), tx.getCashAmount().negate());
-        transactions.delete(tx);
+
+        List<PortfolioTransaction> legs = other == null ? List.of(first) : List.of(first, other);
+        for (PortfolioTransaction tx : legs) {
+            if (tx.isTrade()) {
+                Security security = securities.findById(tx.getSecurityId())
+                        .orElseThrow(() -> bad("The security does not exist."));
+                holdingLedger.apply(tx.getPortfolioId(), security, tx.getDate(), tx.getQuantity().negate());
+            }
+            cashLedger.apply(tx.getPortfolioId(), tx.getCurrency().trim(), tx.getDate(), tx.getCashAmount().negate());
+        }
+        // the legs point at each other: unlink them before deleting
+        for (PortfolioTransaction tx : legs) {
+            tx.setLinkedTransactionId(null);
+        }
         transactions.flush();
-        cashLedger.recomputeRunningBalances(portfolioId, currency);
+        transactions.deleteAll(legs);
+        transactions.flush();
+        for (PortfolioTransaction tx : legs) {
+            cashLedger.recomputeRunningBalances(tx.getPortfolioId(), tx.getCurrency().trim());
+        }
     }
 
     /** A change of quantity or cash from a date onwards. */

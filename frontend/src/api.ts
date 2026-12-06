@@ -118,6 +118,17 @@ export interface DividendInput {
   reference?: string | null;
 }
 
+export interface TransferInput {
+  fromPortfolioId: number;
+  toPortfolioId: number;
+  currency: string;
+  date: string;
+  settlementDate?: string | null;
+  amount: number; // positive
+  description?: string | null;
+  reference?: string | null;
+}
+
 export interface CashTransaction {
   transactionId: number;
   portfolioId: number;
@@ -152,7 +163,7 @@ export interface TransactionUpdate {
   reference: string | null;
 }
 
-export type TransactionType = 'BUY' | 'SELL' | 'DEPOSIT' | 'WITHDRAWAL' | 'DIVIDEND';
+export type TransactionType = 'BUY' | 'SELL' | 'DEPOSIT' | 'WITHDRAWAL' | 'DIVIDEND' | 'TRANSFER';
 
 /** A transaction as listed. Quantity is negative for a sell; security, quantity and price are null for cash. */
 export interface TransactionItem {
@@ -324,6 +335,7 @@ export const api = {
     request<TransactionItem>('PUT', `${API}/portfolios/${portfolioId}/transactions/${id}`, { json: input }),
   deleteTransaction: (portfolioId: number, id: number) =>
     request<void>('DELETE', `${API}/portfolios/${portfolioId}/transactions/${id}`),
+  createTransfer: (input: TransferInput) => request<unknown>('POST', `${API}/transfers`, { json: input }),
   createDividend: (input: DividendInput) => request<unknown>('POST', `${API}/dividends`, { json: input }),
   createTrade: (input: TradeInput) => request<TradeResult>('POST', `${API}/trades`, { json: input }),
   createCashTransaction: (input: CashInput) => request<CashTransaction>('POST', `${API}/cash`, { json: input }),

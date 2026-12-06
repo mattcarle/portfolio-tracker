@@ -6,6 +6,7 @@ import { BinIcon, PencilIcon } from '../components/icons';
 import SecurityLookupDialog from '../components/SecurityLookupDialog';
 import { ConfirmDialog, FormError } from '../components/ui';
 import { usePortfolios } from '../PortfolioContext';
+import { portfolioLabel } from '../portfolios';
 
 const TYPES: { value: TransactionType; label: string }[] = [
   { value: 'BUY', label: 'Buy' },
@@ -13,6 +14,7 @@ const TYPES: { value: TransactionType; label: string }[] = [
   { value: 'DEPOSIT', label: 'Deposit' },
   { value: 'WITHDRAWAL', label: 'Withdrawal' },
   { value: 'DIVIDEND', label: 'Dividend' },
+  { value: 'TRANSFER', label: 'Transfer' },
 ];
 
 type TradeField = 'quantity' | 'price' | 'amount';
@@ -28,6 +30,11 @@ const TABS: { value: Tab; label: string }[] = [
 
 /** The value of the Security drop-down's entry that opens the security lookup. */
 const NEW_SECURITY = 'new';
+
+/** The default settlement date: the date itself for cash and transfers, 2 working days later for a trade or dividend. */
+function defaultSettlement(date: string, tab: Tab): string {
+  return tab === 'cash' || tab === 'transfer' ? date : addWorkingDays(date, 2);
+}
 
 const TRADE_FIELDS: TradeField[] = ['quantity', 'price', 'amount'];
 
@@ -53,7 +60,7 @@ const typeLabel = (t: TransactionType) => TYPES.find((x) => x.value === t)?.labe
 const isTrade = (t: TransactionType) => t === 'BUY' || t === 'SELL';
 
 /** The tab a transaction type is entered on. */
-const tabOf = (t: TransactionType): Tab => (isTrade(t) ? 'trade' : t === 'DIVIDEND' ? 'dividend' : 'cash');
+const tabOf = (t: TransactionType): Tab => (isTrade(t) ? 'trade' : t === 'DIVIDEND' ? 'dividend' : t === 'TRANSFER' ? 'transfer' : 'cash');
 
 // the API accepts up to 14 (quantity, price) or 15 (amount) integer digits and 6 or 4 decimal digits
 const QUANTITY_RE = /^\d{1,14}(\.\d{1,6})?$/;
@@ -71,7 +78,7 @@ function fixed(n: number, digits: number, signed = false): string {
 }
 
 export default function TransactionsPage() {
-  const { portfolios, error: portfoliosError, childrenOf, selected } = usePortfolios();
+  const { portfolios, error: portfoliosError, entries, childrenOf, selected } = usePortfolios();
   const [securities, setSecurities] = useState<Security[] | null>(null);
   const [currencies, setCurrencies] = useState<Currency[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -90,6 +97,10 @@ export default function TransactionsPage() {
   const [priceTyped, setPriceTyped] = useState(false);
   const [suggestion, setSuggestion] = useState<SuggestedPrice | null>(null);
   const [cashCurrency, setCashCurrency] = useState('');
+  /** the portfolio a transfer goes to */
+  const [toPortfolioId, setToPortfolioId] = useState('');
+  /** the cash in the chosen currency on the chosen date, for a transfer: null until known */
+  const [available, setAvailable] = useState<number | null>(null);
   const [amountText, setAmountText] = useState('');
   /** the amount of a trade, as typed (a cash amount is amountText) */
   const [tradeAmount, setTradeAmount] = useState('');
@@ -146,6 +157,7 @@ export default function TransactionsPage() {
 
   const trade = isTrade(type);
   const dividend = type === 'DIVIDEND';
+  const transfer = type === 'TRANSFER';
 
   // the cash balances, reloaded when a transaction has been recorded, edited or deleted
   useEffect(() => {
@@ -166,8 +178,15 @@ export default function TransactionsPage() {
   // the settlement date defaults to 2 working days after a trade, and to the date itself for cash
   useEffect(() => {
     if (editing || settlementTyped || !date) return;
-    setSettlementDate(tab === 'cash' ? date : addWorkingDays(date, 2));
+    setSettlementDate(defaultSettlement(date, tab));
   }, [editing, settlementTyped, settlementDate, date, tab]);
+
+  /** The user changes the date: the settlement date goes back to its default for the new date. */
+  function changeDate(value: string) {
+    setDate(value);
+    setSettlementTyped(false);
+    if (value) setSettlementDate(defaultSettlement(value, tab));
+  }
 
   // a new trade: fill in the price of the chosen security on the date whenever either changes
   useEffect(() => {
@@ -194,6 +213,23 @@ export default function TransactionsPage() {
   const depositCurrency = cashCurrency || list?.currency || '';
   const currency = trade || dividend ? security?.currency ?? '' : depositCurrency;
   const minorUnits = currencies.find((c) => c.code === currency)?.minorUnits ?? 2;
+
+  // a transfer or withdrawal: the cash this portfolio has in the chosen currency on the chosen date
+  useEffect(() => {
+    setAvailable(null);
+    if (portfolioId === null || !(transfer || type === 'WITHDRAWAL') || !depositCurrency || !date) return;
+    let stale = false;
+    api.getCashBalances(portfolioId, date)
+      .then((c) => {
+        if (stale) return;
+        const balance = c.balances.filter((b) => b.currency === depositCurrency).reduce((n, b) => n + b.amount, 0);
+        // the edited transaction counts in the balance only if it is dated on or before the date asked about
+        const own = editing !== null && editing.currency.trim() === depositCurrency && editing.date <= date ? editing.amount : 0;
+        setAvailable(balance - own);
+      })
+      .catch(() => { /* the balance is only a hint */ });
+    return () => { stale = true; };
+  }, [portfolioId, transfer, type, depositCurrency, date, reload, editing]);
 
   // Quantity, price and amount of a trade: given two of them, the third is worked out. The two the user edited last
   // are the givens; a suggested price counts as one while the user has edited at most one other field.
@@ -233,6 +269,7 @@ export default function TransactionsPage() {
       if (!AMOUNT_RE.test(effective.amount.trim())) return 'Enter the amount of the trade.';
       return null;
     }
+    if (transfer && !toPortfolioId) return 'Choose the portfolio to transfer to.';
     if (dividend) {
       if (!security) return 'Choose a security.';
       if (!security.currency) return 'This security has no currency, so a dividend cannot be paid in cash.';
@@ -260,11 +297,12 @@ export default function TransactionsPage() {
     setSettlementDate('');
     setSettlementTyped(false);
     setCashCurrency('');
+    setToPortfolioId('');
   }
 
   function chooseTab(next: Tab) {
     setTab(next);
-    setType(next === 'cash' ? 'DEPOSIT' : next === 'dividend' ? 'DIVIDEND' : 'BUY');   // the first type of the tab
+    setType(next === 'cash' ? 'DEPOSIT' : next === 'dividend' ? 'DIVIDEND' : next === 'transfer' ? 'TRANSFER' : 'BUY');   // the first type of the tab
     setError(null);
     setNotice(null);
   }
@@ -352,6 +390,16 @@ export default function TransactionsPage() {
           description: null,
           reference: reference.trim() || null,
         });
+      } else if (transfer) {
+        await api.createTransfer({
+          fromPortfolioId: portfolioId,
+          toPortfolioId: Number(toPortfolioId),
+          currency: depositCurrency,
+          date,
+          settlementDate: settlementDate || null,
+          amount: Number(amountText),
+          reference: reference.trim() || null,
+        });
       } else if (dividend) {
         await api.createDividend({
           portfolioId,
@@ -385,7 +433,24 @@ export default function TransactionsPage() {
   const listDigits = currencies.find((c) => c.code === list?.currency)?.minorUnits ?? 2;
   const ready = portfolios !== null && securities !== null;
 
-  const cashBalance = cashBalances.get(currency) ?? 0;
+  // When a transaction is being edited, its own effect on cash is taken out of the balances, so that "available" is
+  // what there would be without it (a withdrawal of 200 from 500 leaves 300; editing it shows 500 again).
+  const ownEffect = editing !== null && editing.currency.trim() === currency ? editing.amount : 0;
+  const cashBalance = (cashBalances.get(currency) ?? 0) - ownEffect;
+
+  // the portfolios a transfer can go to: those that hold cash (no sub-portfolios), other than this one
+  const transferTargets = entries.filter((e) => !childrenOf.has(e.portfolio.id) && e.portfolio.id !== portfolioId);
+
+  const toPortfolioField = (
+    <div className="field">
+      <label htmlFor="tx-to-portfolio">To Portfolio</label>
+      <select id="tx-to-portfolio" value={toPortfolioId} onChange={(e) => setToPortfolioId(e.target.value)}>
+        <option value="" disabled hidden>Choose a portfolio…</option>
+        {transferTargets.map((e) => <option key={e.portfolio.id} value={e.portfolio.id}>{portfolioLabel(e)}</option>)}
+      </select>
+      {transferTargets.length === 0 && <p className="muted">There is no other portfolio to transfer to.</p>}
+    </div>
+  );
 
   const currencyField = (
     <div className="field">
@@ -409,6 +474,11 @@ export default function TransactionsPage() {
       {type === 'BUY' && tradeValue !== null && currency && (
         <p className={cashBalance < tradeValue ? 'muted loss' : 'muted'}>
           Available: {fixed(cashBalance, minorUnits)} {currency}
+        </p>
+      )}
+      {(transfer || type === 'WITHDRAWAL') && depositCurrency && date && available !== null && (
+        <p className={AMOUNT_RE.test(amountText.trim()) && Number(amountText) > available ? 'muted loss' : 'muted'}>
+          Available: {fixed(available, minorUnits)} {depositCurrency}
         </p>
       )}
     </div>
@@ -444,22 +514,18 @@ export default function TransactionsPage() {
               </button>
             ))}
           </div>
-          {tab === 'transfer' ? (
-            <p className="muted" role="tabpanel" aria-labelledby={`tab-${tab}`}>
-              {TABS.find((t) => t.value === tab)?.label} transactions are not available yet.
-            </p>
-          ) : (
           <div role="tabpanel" aria-labelledby={`tab-${tab}`}>
           <div className="form-grid">
             <div className="field">
               <label htmlFor="tx-type">Transaction Type</label>
-              <select id="tx-type" value={type} disabled={dividend} onChange={(e) => { setType(e.target.value as TransactionType); setError(null); }}>
+              <select id="tx-type" value={type} disabled={dividend || transfer} onChange={(e) => { setType(e.target.value as TransactionType); setError(null); }}>
                 {TYPES.filter((t) => tabOf(t.value) === tab)
                   .map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
               </select>
             </div>
 
-            {tab === 'cash' && <>{currencyField}{amountField}</>}
+            {tab === 'cash' && currencyField}
+            {tab === 'transfer' && <>{toPortfolioField}{currencyField}</>}
 
             {(trade || dividend) && (
                 <div className="field">
@@ -487,8 +553,10 @@ export default function TransactionsPage() {
 
             <div className="field">
               <label htmlFor="tx-date">Date</label>
-              <input id="tx-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+              <input id="tx-date" type="date" value={date} onChange={(e) => changeDate(e.target.value)} />
             </div>
+
+            {tab === 'cash' && amountField}
 
             <div className="field">
               <label htmlFor="tx-settlement">Settlement Date</label>
@@ -519,7 +587,7 @@ export default function TransactionsPage() {
             )}
 
             {trade && <>{amountField}{currencyField}</>}
-            {dividend && amountField}
+            {(dividend || tab === 'transfer') && amountField}
 
             <div className="field">
               <label htmlFor="tx-reference">Reference (optional)</label>
@@ -540,7 +608,6 @@ export default function TransactionsPage() {
             )}
           </div>
           </div>
-          )}
         </form>
       )}
 
@@ -596,10 +663,13 @@ export default function TransactionsPage() {
                         <td className="num nowrap">{fixed(t.runningBalance, listDigits)}</td>
                         <td>
                           <span className="tree-actions">
-                            <button type="button" className="icon-btn" onClick={() => startEdit(t)}
-                                    title="Edit transaction" aria-label={`Edit the ${typeLabel(t.type)} of ${localeDate(t.date)}`}>
-                              <PencilIcon />
-                            </button>
+                            {/* a transfer cannot be edited, only deleted (which removes both of its legs) */}
+                            {t.type !== 'TRANSFER' && (
+                              <button type="button" className="icon-btn" onClick={() => startEdit(t)}
+                                      title="Edit transaction" aria-label={`Edit the ${typeLabel(t.type)} of ${localeDate(t.date)}`}>
+                                <PencilIcon />
+                              </button>
+                            )}
                             <button type="button" className="icon-btn danger"
                                     onClick={() => { setActionError(null); setConfirmDelete(t); }}
                                     title="Delete transaction" aria-label={`Delete the ${typeLabel(t.type)} of ${localeDate(t.date)}`}>
