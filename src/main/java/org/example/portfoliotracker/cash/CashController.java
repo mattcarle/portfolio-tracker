@@ -42,7 +42,7 @@ public class CashController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Create a cash transaction",
-            description = "A positive amount records a DEPOSIT, a negative amount a WITHDRAWAL, and the cash balance "
+            description = "A positive amount records a DEPOSIT, a negative amount a WITHDRAWAL (or, with type INTEREST and a positive amount, INTEREST), and the cash balance "
                     + "in that currency moves by the amount from the given date onwards (each currency has its own "
                     + "balance history; the date may be in the past). Rejected (400) if the balance would go below "
                     + "zero on any date. 404 if the portfolio is not yours.")

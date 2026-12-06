@@ -13,6 +13,7 @@ const TYPES: { value: TransactionType; label: string }[] = [
   { value: 'SELL', label: 'Sell' },
   { value: 'DEPOSIT', label: 'Deposit' },
   { value: 'WITHDRAWAL', label: 'Withdrawal' },
+  { value: 'INTEREST', label: 'Interest' },
   { value: 'DIVIDEND', label: 'Dividend' },
   { value: 'TRANSFER', label: 'Transfer' },
 ];
@@ -405,7 +406,7 @@ export default function TransactionsPage() {
             ? { quantity: type === 'BUY' ? Number(effQuantity) : -Number(effQuantity), price: Number(effPrice) }
             : dividend
               ? { amount: Number(amountText) }
-              : { amount: type === 'DEPOSIT' ? Number(amountText) : -Number(amountText), currency: depositCurrency }),
+              : { amount: type === 'WITHDRAWAL' ? -Number(amountText) : Number(amountText), currency: depositCurrency }),
         });
         setEditing(null);
         setDate(today());
@@ -451,9 +452,10 @@ export default function TransactionsPage() {
           portfolioId,
           date,
           settlementDate: settlementDate || null,
-          amount: type === 'DEPOSIT' ? Number(amountText) : -Number(amountText),
+          amount: type === 'WITHDRAWAL' ? -Number(amountText) : Number(amountText),
           currency: depositCurrency,
           reference: reference.trim() || null,
+          ...(type === 'INTEREST' ? { type } : {}),
         });
       }
       setNotice(`${typeLabel(type)} recorded.`);
@@ -514,10 +516,20 @@ export default function TransactionsPage() {
     </div>
   );
 
+  /** Chooses the portfolio to transfer to and defaults the reference to "<from> to <to>" (unless one was typed). */
+  function chooseToPortfolio(id: string) {
+    const nameOf = (pid: string) => transferTargets.find((e) => String(e.portfolio.id) === pid)?.portfolio.name;
+    const text = (pid: string) => `${selected?.name ?? ''} to ${nameOf(pid) ?? ''}`;
+    if (reference === '' || reference === text(toPortfolioId)) {
+      setReference(text(id));
+    }
+    setToPortfolioId(id);
+  }
+
   const toPortfolioField = (
     <div className="field">
       <label htmlFor="tx-to-portfolio">To Portfolio</label>
-      <select id="tx-to-portfolio" value={toPortfolioId} onChange={(e) => setToPortfolioId(e.target.value)}>
+      <select id="tx-to-portfolio" value={toPortfolioId} onChange={(e) => chooseToPortfolio(e.target.value)}>
         <option value="" disabled hidden>Choose a portfolio…</option>
         {transferTargets.map((e) => <option key={e.portfolio.id} value={e.portfolio.id}>{portfolioLabel(e)}</option>)}
       </select>

@@ -97,7 +97,7 @@ public interface TransactionRepository extends JpaRepository<PortfolioTransactio
             FROM transaction t
             JOIN tree ON tree.id = t.portfolio_id
             JOIN portfolio p ON p.id = t.portfolio_id
-            WHERE t.type IN ('DEPOSIT', 'WITHDRAWAL')
+            WHERE t.type IN ('DEPOSIT', 'WITHDRAWAL', 'INTEREST')
             ORDER BY t.date DESC, t.id DESC
             LIMIT 100
             """)

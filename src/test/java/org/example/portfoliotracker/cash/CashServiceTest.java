@@ -43,6 +43,19 @@ class CashServiceTest extends DatabaseTestSupport {
     }
 
     @Test
+    void interestIsRecordedLikeADepositButWithItsOwnType() {
+        CashDto dto = cash.create(owner, new CashRequest(pf, LocalDate.parse("2026-02-01"), d("12.50"), "GBP", null,
+                null, null, "INTEREST"));
+
+        assertThat(dto.type()).isEqualTo("INTEREST");
+        assertAmount(dto.cashBalance(), "12.50");
+        assertThat(transactions(pf).get(0).get("type")).isEqualTo("INTEREST");
+        assertThat(cash.summary(owner, pf).transactions()).hasSize(1);
+        assertRejected(() -> cash.create(owner, new CashRequest(pf, LocalDate.parse("2026-02-02"), d("-1"), "GBP",
+                null, null, null, "INTEREST")), 400, "Interest must be a positive amount");
+    }
+
+    @Test
     void rejectsASettlementDateBeforeTheDate() {
         assertRejected(() -> cash.create(owner, new CashRequest(pf, LocalDate.parse("2026-02-05"), d("10"), "GBP",
                 null, LocalDate.parse("2026-02-01"), null)), 400, "settlement date");

@@ -106,6 +106,8 @@ export interface CashInput {
   currency: string;
   description?: string | null;
   reference?: string | null;
+  /** INTEREST records a positive amount as interest rather than as a deposit */
+  type?: 'INTEREST';
 }
 
 export interface DividendInput {
@@ -134,7 +136,7 @@ export interface CashTransaction {
   portfolioId: number;
   portfolioName: string;
   date: string;
-  type: 'DEPOSIT' | 'WITHDRAWAL';
+  type: 'DEPOSIT' | 'WITHDRAWAL' | 'INTEREST';
   amount: number;
   currency: string | null;
   cashBalance: number;
@@ -163,7 +165,7 @@ export interface TransactionUpdate {
   reference: string | null;
 }
 
-export type TransactionType = 'BUY' | 'SELL' | 'DEPOSIT' | 'WITHDRAWAL' | 'DIVIDEND' | 'TRANSFER';
+export type TransactionType = 'BUY' | 'SELL' | 'DEPOSIT' | 'WITHDRAWAL' | 'INTEREST' | 'DIVIDEND' | 'TRANSFER';
 
 /** A transaction as listed. Quantity is negative for a sell; security, quantity and price are null for cash. */
 export interface TransactionItem {

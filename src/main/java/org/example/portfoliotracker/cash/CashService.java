@@ -39,7 +39,7 @@ public class CashService {
     }
 
     /**
-     * Records a DEPOSIT (positive amount) or WITHDRAWAL (negative amount) and moves the cash balance as of the
+     * Records a DEPOSIT (positive amount), WITHDRAWAL (negative amount) or INTEREST (positive amount, type given) and moves the cash balance as of the
      * date onwards, in the given currency (a portfolio keeps a separate balance history per currency). The date may
      * be in the past. Nothing is written if the request is rejected.
      */
@@ -75,7 +75,12 @@ public class CashService {
         BigDecimal newBalance = cashLedger.apply(req.portfolioId(), currency, date, amount);
 
         String description = req.description() == null || req.description().isBlank() ? null : req.description().trim();
-        String type = amount.signum() > 0 ? PortfolioTransaction.TYPE_DEPOSIT : PortfolioTransaction.TYPE_WITHDRAWAL;
+        boolean interest = req.type() != null;
+        if (interest && amount.signum() < 0) {
+            throw bad("Interest must be a positive amount.");
+        }
+        String type = interest ? PortfolioTransaction.TYPE_INTEREST
+                : amount.signum() > 0 ? PortfolioTransaction.TYPE_DEPOSIT : PortfolioTransaction.TYPE_WITHDRAWAL;
         String reference = req.reference() == null || req.reference().isBlank() ? null : req.reference().trim();
         PortfolioTransaction tx = transactions.saveAndFlush(new PortfolioTransaction(req.portfolioId(), date, null,
                 req.settlementDate(), type, description, null, null, reference, amount, currency, newBalance));

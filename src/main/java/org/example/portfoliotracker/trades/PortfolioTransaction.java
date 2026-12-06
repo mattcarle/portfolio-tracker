@@ -21,6 +21,7 @@ public class PortfolioTransaction {
     public static final String TYPE_SELL = "SELL";
     public static final String TYPE_DEPOSIT = "DEPOSIT";
     public static final String TYPE_WITHDRAWAL = "WITHDRAWAL";
+    public static final String TYPE_INTEREST = "INTEREST";
     public static final String TYPE_DIVIDEND = "DIVIDEND";
     public static final String TYPE_TRANSFER = "TRANSFER";
 

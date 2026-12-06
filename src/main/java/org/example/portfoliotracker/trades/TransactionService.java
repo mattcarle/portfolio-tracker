@@ -95,6 +95,7 @@ public class TransactionService {
 
         boolean trade = tx.isTrade();
         boolean dividend = PortfolioTransaction.TYPE_DIVIDEND.equals(tx.getType());
+        boolean interest = PortfolioTransaction.TYPE_INTEREST.equals(tx.getType());   // stays interest when edited
         Security security = null;
         String newCurrency;
         BigDecimal newCash;
@@ -123,6 +124,7 @@ public class TransactionService {
         } else {
             if (req.amount() == null || req.currency() == null) throw bad("Enter the amount and the currency.");
             if (req.amount().signum() == 0) throw bad("Amount cannot be zero.");
+            if (interest && req.amount().signum() < 0) throw bad("Interest must be a positive amount.");
             newCurrency = req.currency().toUpperCase(Locale.ROOT);
             checkAmount(req.amount(), newCurrency, cashCurrency(newCurrency));
             newCash = req.amount();
@@ -140,6 +142,7 @@ public class TransactionService {
         String type = trade
                 ? (req.quantity().signum() > 0 ? PortfolioTransaction.TYPE_BUY : PortfolioTransaction.TYPE_SELL)
                 : dividend ? PortfolioTransaction.TYPE_DIVIDEND
+                : interest ? PortfolioTransaction.TYPE_INTEREST
                 : (newCash.signum() > 0 ? PortfolioTransaction.TYPE_DEPOSIT : PortfolioTransaction.TYPE_WITHDRAWAL);
         tx.update(req.date(), req.settlementDate(), type, trade ? req.quantity() : null,
                 trade ? req.price() : null, blankToNull(req.reference()), newCash, newCurrency);
