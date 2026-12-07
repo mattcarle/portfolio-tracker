@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { api, type FtQuote, type Security, type SecurityResult } from '../api';
 import { Card, Field, FormError, SubmitButton } from '../components/ui';
 import { localeDate } from '../dates';
+import FtMatchDialog from '../components/FtMatchDialog';
 import FtResultsTable from '../components/FtResultsTable';
 import LookupOptionsFields from '../components/LookupOptionsFields';
 import { useTracking } from '../components/useTracking';
@@ -18,6 +19,8 @@ export default function SecurityLookupPage() {
 
   const [watchlist, setWatchlist] = useState<Security[] | null>(null);
   const [watchlistError, setWatchlistError] = useState<string | null>(null);
+  /** the tracked security whose FT listing is being chosen */
+  const [findingOnFt, setFindingOnFt] = useState<Security | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshNotice, setRefreshNotice] = useState<string | null>(null);
 
@@ -49,6 +52,20 @@ export default function SecurityLookupPage() {
       setError(err instanceof Error ? err.message : 'Search failed.');
     } finally {
       setBusy(false);
+    }
+  }
+
+  /** Gives a tracked security the FT symbol chosen (and the ISIN FT shows for it, if it has none). */
+  async function setFtSymbol(s: Security, ftSymbol: string, isin: string | null) {
+    setWatchlistError(null);
+    try {
+      const updated = await api.updateSecurity(s.id, {
+        name: s.name, type: s.type, currency: s.currency, exchange: s.exchange, priceDivisor: s.priceDivisor,
+        active: s.active, identifiers: { ...s.identifiers, isin: s.identifiers.isin ?? isin, ftSymbol },
+      });
+      setWatchlist((prev) => prev && prev.map((x) => (x.id === updated.id ? updated : x)));
+    } catch (err) {
+      setWatchlistError(err instanceof Error ? err.message : 'Could not set the FT symbol.');
     }
   }
 
@@ -158,7 +175,8 @@ export default function SecurityLookupPage() {
           <table>
             <thead>
               <tr><th>Name</th><th>Symbol</th><th>ISIN</th><th>FT Symbol</th><th>Type</th><th>Currency</th>
-                <th>Prices From</th><th>Prices To</th><th className="num">Yahoo</th><th className="num">FT</th></tr>
+                <th>Prices From</th><th>Prices To</th><th className="num">Yahoo</th><th className="num">FT</th>
+                <th aria-label="Find on FT" /></tr>
             </thead>
             <tbody>
               {watchlist.map((s) => (
@@ -173,6 +191,12 @@ export default function SecurityLookupPage() {
                   <td>{s.prices.toDate ? localeDate(s.prices.toDate) : '—'}</td>
                   <td className="num">{s.prices.yahooCount.toLocaleString()}</td>
                   <td className="num">{s.prices.ftCount.toLocaleString()}</td>
+                  <td>
+                    <button type="button" className="btn secondary form-submit in-card" style={{ minWidth: 0, whiteSpace: 'nowrap' }}
+                            aria-label={`Find ${s.name} on FT`} onClick={() => setFindingOnFt(s)}>
+                      Find on FT
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -181,6 +205,19 @@ export default function SecurityLookupPage() {
         )}
       </Card>
       {dialogs}
+      {findingOnFt && (
+        <FtMatchDialog
+          name={findingOnFt.name}
+          isin={findingOnFt.identifiers.isin}
+          allowSkip={false}
+          onClose={() => setFindingOnFt(null)}
+          onChoose={(choice) => {
+            const s = findingOnFt;
+            setFindingOnFt(null);
+            if (choice.ftSymbol) void setFtSymbol(s, choice.ftSymbol, choice.isin);
+          }}
+        />
+      )}
     </div>
   );
 }

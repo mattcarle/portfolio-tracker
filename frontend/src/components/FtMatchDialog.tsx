@@ -11,10 +11,12 @@ export type { FtChoice };
  * its ISIN, which FT shows for funds and ETFs, if the security has none); Skip tracks the security without one;
  * onClose (Escape, Cancel or a click outside) abandons tracking it.
  */
-export default function FtMatchDialog({ name, isin, onChoose, onClose }: {
+export default function FtMatchDialog({ name, isin, allowSkip = true, onChoose, onClose }: {
   name: string;
   /** the security's ISIN, if it has one */
   isin: string | null;
+  /** whether to offer Skip (tracking without an FT symbol); not for a security that is already tracked */
+  allowSkip?: boolean;
   onChoose: (choice: FtChoice) => void;
   onClose: () => void;
 }) {
@@ -111,10 +113,12 @@ export default function FtMatchDialog({ name, isin, onChoose, onClose }: {
 
         <div className="confirm-actions">
           <button type="button" className="btn secondary" disabled={busy} onClick={onClose}>Cancel</button>
-          <button type="button" className="btn secondary" disabled={busy}
-                  onClick={() => onChoose({ ftSymbol: null, isin: null })}>
-            Skip (no FT prices)
-          </button>
+          {allowSkip && (
+            <button type="button" className="btn secondary" disabled={busy}
+                    onClick={() => onChoose({ ftSymbol: null, isin: null })}>
+              Skip (no FT prices)
+            </button>
+          )}
         </div>
       </div>
     </dialog>
