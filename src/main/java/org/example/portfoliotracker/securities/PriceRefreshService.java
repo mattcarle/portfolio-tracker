@@ -35,8 +35,17 @@ public class PriceRefreshService {
         this.history = history;
     }
 
+    /** The outcome of a refresh of all securities. */
+    public record Result(int pricesStored, int securitiesFailed) {
+    }
+
     @Scheduled(cron = "0 0 23 * * *", zone = "Europe/London")
-    public void refreshAll() {
+    public void scheduledRefresh() {
+        refreshAll();
+    }
+
+    /** Refreshes the prices of every security (what the schedule does); a security that fails is logged and skipped. */
+    public Result refreshAll() {
         LocalDate today = LocalDate.now(LONDON);
         int written = 0;
         int failed = 0;
@@ -48,7 +57,8 @@ public class PriceRefreshService {
                 log.warn("Could not refresh the prices of security {}: {}", security.getId(), e.toString());
             }
         }
-        log.info("Daily price refresh: {} price(s) inserted or changed, {} security(ies) failed", written, failed);
+        log.info("Price refresh: {} price(s) inserted or changed, {} security(ies) failed", written, failed);
+        return new Result(written, failed);
     }
 
     /** Fetches the missing prices of each source for one security up to {@code today}; returns how many were stored. */

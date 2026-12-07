@@ -53,9 +53,9 @@ public class SecurityService {
         Map<IdentifierType, String> ids = normalizedIdentifiers(req.identifiers());
         checkNoConflict(ids, id);
         s.update(req.name().trim(), req.type(), validCurrency(req), exchange(req), priceDivisor(req), active(req));
-        // the request replaces all four identifier kinds: absent ones are removed
+        // the request replaces all five identifier kinds: absent ones are removed
         for (IdentifierType type : List.of(IdentifierType.TICKER, IdentifierType.ISIN,
-                IdentifierType.SEDOL, IdentifierType.CUSIP)) {
+                IdentifierType.SEDOL, IdentifierType.CUSIP, IdentifierType.FT)) {
             s.setIdentifier(type, ids.get(type));
         }
         return save(s);
@@ -114,6 +114,7 @@ public class SecurityService {
         out.put(IdentifierType.ISIN, clean(ids.isin()));
         out.put(IdentifierType.SEDOL, clean(ids.sedol()));
         out.put(IdentifierType.CUSIP, clean(ids.cusip()));
+        out.put(IdentifierType.FT, clean(ids.ftSymbol()));
         out.values().removeIf(v -> v == null);
         return out;
     }

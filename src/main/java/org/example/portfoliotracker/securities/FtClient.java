@@ -18,21 +18,30 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Thin client for the unofficial FT.com (markets.ft.com) price history. The symbol is FT's own, an ISIN or ticker
- * with the currency or exchange, e.g. {@code GB00B4PQW151:GBP}. FT knows funds, equities, ETFs and others by it.
- * Two requests per symbol: the tearsheet page (for FT's internal id and the currency) and the historical prices
- * endpoint that the page itself uses for a date range.
+ * Thin client for the unofficial FT.com (markets.ft.com) search and price history. The symbol is FT's own: for a
+ * fund an ISIN and currency ({@code GB00B4PQW151:GBP}), for an ETF ticker, exchange and currency
+ * ({@code VALL:LSE:GBP}), for an equity ticker and exchange ({@code VOD:LSE}). Prices take two requests per symbol:
+ * the tearsheet page (for FT's internal id and the currency) and the historical prices endpoint that the page
+ * itself uses for a date range. The kind of instrument decides which tearsheet page knows the symbol, so they are
+ * tried in turn.
  */
 @Component
 public class FtClient implements PriceSource {
 
-    private static final String TEARSHEET = "https://markets.ft.com/data/funds/tearsheet/historical";
+    private static final String SITE = "https://markets.ft.com/data/";
+    private static final String SEARCH = SITE + "searchapi/searchsecurities";
+    /** FT's pages for the kinds of instrument it prices: the path of each. */
+    private static final List<String> FUNDS_FIRST = List.of("funds", "etfs", "equities");
+    private static final List<String> EQUITIES_FIRST = List.of("equities", "etfs", "funds");
+    private static final Pattern ISIN_LIKE = Pattern.compile("[A-Z]{2}[A-Z0-9]{9}[0-9]");
+    private static final Pattern ISIN_CELL = Pattern.compile("<th>ISIN</th><td>([A-Z0-9]{12})</td>");
     private static final String HISTORY = "https://markets.ft.com/data/equities/ajax/get-historical-prices";
     private static final DateTimeFormatter FT_DATE = DateTimeFormatter.ofPattern("EEEE, MMMM dd, yyyy", Locale.ENGLISH);
     /** The longest window FT answers for (it fails from about a year); the window is this many days plus one. */
@@ -47,6 +56,10 @@ public class FtClient implements PriceSource {
 
     /** What the tearsheet page says about a symbol. */
     record Instrument(String xid, String currency) {
+    }
+
+    /** A search result: FT's symbol, name, kind (Funds, ETFs, Equities, ...) and internal id. */
+    public record Quote(String symbol, String name, String assetClass, String xid) {
     }
 
     private final RestClient http;
@@ -95,20 +108,84 @@ public class FtClient implements PriceSource {
         return root == null ? "" : root.path("html").asText("");
     }
 
-    /** FT's internal id and the currency of a symbol, from its tearsheet page; null if FT does not know it. */
+    /**
+     * FT's internal id and the currency of a symbol, from its tearsheet page; null if FT does not know it. FT sends
+     * a page to its search for a symbol of another kind, so the kinds of page are tried until one knows it.
+     */
     private Instrument instrument(String symbol) {
         Instrument known = instruments.get(symbol);
         if (known != null) return known;
-        URI uri = UriComponentsBuilder.fromUriString(TEARSHEET).queryParam("s", "{s}").build(symbol);
-        String page;
+        boolean fundLike = ISIN_LIKE.matcher(symbol.split(":")[0]).matches();
+        for (String kind : fundLike ? FUNDS_FIRST : EQUITIES_FIRST) {
+            URI uri = UriComponentsBuilder.fromUriString(SITE + kind + "/tearsheet/historical")
+                    .queryParam("s", "{s}").build(symbol);
+            Instrument parsed = parseTearsheet(page(uri));
+            if (parsed != null) {
+                instruments.put(symbol, parsed);
+                return parsed;
+            }
+        }
+        return null;
+    }
+
+    /** The body of a page; null if FT answers 404. */
+    private String page(URI uri) {
         try {
-            page = http.get().uri(uri).retrieve().body(String.class);
+            return http.get().uri(uri).retrieve().body(String.class);
         } catch (HttpClientErrorException.NotFound e) {
             return null;
         }
-        Instrument parsed = parseTearsheet(page);
-        if (parsed != null) instruments.put(symbol, parsed);
-        return parsed;
+    }
+
+    /**
+     * Searches FT for securities by name, ticker or ISIN (an ETF or equity is found by ISIN too): one result for each
+     * listing, so an ETF appears once per exchange. A result has no ISIN: see {@link #isin}. Throws
+     * RestClientException if FT cannot be reached.
+     */
+    public List<Quote> search(String query) {
+        URI uri = UriComponentsBuilder.fromUriString(SEARCH).queryParam("query", "{q}").build(query);
+        return parseSearch(http.get().uri(uri).accept(org.springframework.http.MediaType.APPLICATION_JSON)
+                .retrieve().body(JsonNode.class));
+    }
+
+    /**
+     * The ISIN of a search result, read from its summary page. FT shows it for funds and ETFs only: for an equity
+     * (or if FT cannot be read) the result is empty.
+     */
+    public Optional<String> isin(Quote quote) {
+        String kind = switch (quote.assetClass() == null ? "" : quote.assetClass()) {
+            case "Funds" -> "funds";
+            case "ETFs" -> "etfs";
+            default -> null;
+        };
+        if (kind == null) return Optional.empty();
+        try {
+            URI uri = UriComponentsBuilder.fromUriString(SITE + kind + "/tearsheet/summary")
+                    .queryParam("s", "{s}").build(quote.symbol());
+            return parseIsin(page(uri));
+        } catch (RuntimeException e) {
+            return Optional.empty();
+        }
+    }
+
+    /** Reads the search response. Package-private for tests. */
+    static List<Quote> parseSearch(JsonNode root) {
+        List<Quote> out = new ArrayList<>();
+        if (root == null) return out;
+        for (JsonNode s : root.path("data").path("security")) {
+            String symbol = s.path("symbol").asText("");
+            if (symbol.isBlank()) continue;
+            out.add(new Quote(symbol, s.path("name").asText(symbol), s.path("assetClass").asText(null),
+                    s.path("xid").asText(null)));
+        }
+        return out;
+    }
+
+    /** Reads the ISIN from a summary page. Package-private for tests. */
+    static Optional<String> parseIsin(String page) {
+        if (page == null) return Optional.empty();
+        Matcher m = ISIN_CELL.matcher(page);
+        return m.find() ? Optional.of(m.group(1)) : Optional.empty();
     }
 
     /** Reads the tearsheet page. Package-private for tests. Null if the page is not that of an instrument. */

@@ -16,7 +16,13 @@ public record SecurityResult(String name, Identifiers identifiers, String type, 
         return new SecurityResult(name, identifiers, type, securityType, exchange, currency, priceDivisor, id);
     }
 
+    /** {@code ftSymbol} is the symbol at FT.com, used to fetch prices from there; optional. */
     public record Identifiers(@Size(max = 50) String symbol, @Size(max = 50) String isin,
-                              @Size(max = 50) String sedol, @Size(max = 50) String cusip) {
+                              @Size(max = 50) String sedol, @Size(max = 50) String cusip,
+                              @Size(max = 50) String ftSymbol) {
+
+        public Identifiers(String symbol, String isin, String sedol, String cusip) {
+            this(symbol, isin, sedol, cusip, null);
+        }
     }
 }

@@ -22,7 +22,7 @@ public record SecurityDto(Long id, String name, SecurityType type, String curren
     static SecurityDto from(Security s, PriceRepository.PriceStats stats) {
         return new SecurityDto(s.getId(), s.getName(), s.getType(), s.getCurrency(), s.getExchange(), s.getPriceDivisor(), s.isActive(),
                 new Identifiers(s.identifier(IdentifierType.TICKER), s.identifier(IdentifierType.ISIN),
-                        s.identifier(IdentifierType.SEDOL), s.identifier(IdentifierType.CUSIP)),
+                        s.identifier(IdentifierType.SEDOL), s.identifier(IdentifierType.CUSIP), s.identifier(IdentifierType.FT)),
                 PriceData.of(stats));
     }
 }

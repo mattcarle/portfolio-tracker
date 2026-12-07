@@ -36,4 +36,27 @@ class FtClientTest {
         assertThat(instrument.currency()).isEqualTo("GBP");
         assertThat(FtClient.parseTearsheet("<html>not found</html>")).isNull();
     }
+
+    @Test
+    void readsSearchResultsWithoutAnIsin() throws Exception {
+        var json = new com.fasterxml.jackson.databind.ObjectMapper().readTree("""
+                {"data":{"security":[
+                  {"symbol":"VALL:LSE:GBP","name":"Vanguard ETF","xid":"1102699246","assetClass":"ETFs"},
+                  {"symbol":"VOD:LSE","name":"Vodafone","xid":"281891","assetClass":"Equities"},
+                  {"name":"no symbol"}]}}""");
+
+        List<FtClient.Quote> quotes = FtClient.parseSearch(json);
+
+        assertThat(quotes).extracting(FtClient.Quote::symbol).containsExactly("VALL:LSE:GBP", "VOD:LSE");
+        assertThat(quotes.get(0).assetClass()).isEqualTo("ETFs");
+        assertThat(quotes.get(1).xid()).isEqualTo("281891");
+    }
+
+    @Test
+    void readsTheIsinFromASummaryPage() {
+        assertThat(FtClient.parseIsin("<tr><th>Domicile</th><td>Ireland</td></tr><tr><th>ISIN</th><td>IE000VAHT5T0</td></tr>"))
+                .contains("IE000VAHT5T0");
+        assertThat(FtClient.parseIsin("<tr><th>Domicile</th><td>UK</td></tr>")).isEmpty();
+        assertThat(FtClient.parseIsin(null)).isEmpty();
+    }
 }

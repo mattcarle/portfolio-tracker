@@ -24,6 +24,9 @@ public class PriceService {
     /** Longest range of dates one request may cover. */
     static final int MAX_DAYS = 3660;
 
+    /** Currency codes FT uses for a minor unit of currency: pence, South African cents, Israeli agorot. */
+    private static final java.util.Set<String> MINOR_UNITS = java.util.Set.of("GBX", "GBp", "ZAc", "ZAC", "ILA");
+
     private final SecurityRepository securities;
     private final YahooFinanceClient yahoo;
     private final FtClient ft;
@@ -95,15 +98,27 @@ public class PriceService {
                 .toList();
     }
 
-    /** FT.com's prices, asked by ISIN and currency; none for a security without an ISIN or when FT fails. */
-    private List<PriceDto> ftPrices(Security security, LocalDate from, LocalDate to) {
+    /**
+     * The symbol to ask FT.com for: the security's own FT symbol if it has one, otherwise its ISIN and currency (how
+     * FT knows a fund); null if it has neither.
+     */
+    static String ftSymbol(Security security) {
+        String own = security.identifier(IdentifierType.FT);
+        if (own != null) return own;
         String isin = security.identifier(IdentifierType.ISIN);
-        if (isin == null || security.getCurrency() == null) return List.of();
+        return isin == null || security.getCurrency() == null ? null : isin + ":" + security.getCurrency().trim();
+    }
+
+    /** FT.com's prices, asked by FT symbol; none for a security without one or when FT fails. */
+    private List<PriceDto> ftPrices(Security security, LocalDate from, LocalDate to) {
+        String symbol = ftSymbol(security);
+        if (symbol == null) return List.of();
         try {
-            PriceSource.ClosingPrices ft = this.ft.closingPrices(isin + ":" + security.getCurrency().trim(), from, to);
-            // FT reports the currency it quotes in: a minor unit (GBX) needs the divisor, the currency itself does not
-            BigDecimal divisor = security.getCurrency().trim().equalsIgnoreCase(ft.currency())
-                    ? BigDecimal.ONE : BigDecimal.valueOf(security.getPriceDivisor());
+            PriceSource.ClosingPrices ft = this.ft.closingPrices(symbol, from, to);
+            // FT reports the currency it quotes in, whatever the security's own is: a minor unit (GBX, pence) is
+            // divided by 100, the currency itself is not
+            BigDecimal divisor = ft.currency() != null && MINOR_UNITS.contains(ft.currency())
+                    ? BigDecimal.valueOf(100) : BigDecimal.ONE;
             return ft.closes().stream()
                     .map(c -> new PriceDto(c.date(), c.close().divide(divisor, 6, RoundingMode.HALF_UP), Price.SOURCE_FT))
                     .toList();

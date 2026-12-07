@@ -1,17 +1,25 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { api, type Security, type SecurityResult } from '../api';
+import { api, type FtQuote, type Security, type SecurityResult } from '../api';
 import { Card, Field, FormError, SubmitButton } from '../components/ui';
 import { localeDate } from '../dates';
+import FtResultsTable from '../components/FtResultsTable';
+import LookupOptionsFields from '../components/LookupOptionsFields';
+import { useTracking } from '../components/useTracking';
+import { DEFAULT_OPTIONS, filterFt, filterYahoo, type LookupOptions } from '../lookup';
 
 export default function SecurityLookupPage() {
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [options, setOptions] = useState<LookupOptions>(DEFAULT_OPTIONS);
+  const source = options.source;
   const [results, setResults] = useState<SecurityResult[] | null>(null);
+  const [ftResults, setFtResults] = useState<FtQuote[] | null>(null);
 
   const [watchlist, setWatchlist] = useState<Security[] | null>(null);
   const [watchlistError, setWatchlistError] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshNotice, setRefreshNotice] = useState<string | null>(null);
 
   const loadWatchlist = useCallback(async () => {
     try {
@@ -33,59 +41,79 @@ export default function SecurityLookupPage() {
     setBusy(true);
     setError(null);
     try {
-      setResults(await api.searchSecurities(q));
+      if (source === 'FT') setFtResults(await api.ftSearch(q));
+      else setResults(await api.searchSecurities(q));
     } catch (err) {
       setResults(null);
+      setFtResults(null);
       setError(err instanceof Error ? err.message : 'Search failed.');
     } finally {
       setBusy(false);
     }
   }
 
-  async function addToWatchlist(r: SecurityResult) {
-    setAdding(true);
-    setError(null);
+  async function getLatestPrices() {
+    setRefreshing(true);
+    setRefreshNotice(null);
+    setWatchlistError(null);
     try {
-      const created = await api.createSecurity({
-        name: r.name,
-        type: r.securityType,
-        currency: r.currency,
-        exchange: r.exchange,
-        priceDivisor: r.priceDivisor,
-        identifiers: r.identifiers,
-      });
-      setResults((prev) =>
-        prev && prev.map((x) => (x.identifiers.symbol === r.identifiers.symbol ? { ...x, watchlistId: created.id } : x)));
-      setWatchlist((prev) => (prev ? [...prev, created].sort((a, b) => a.name.localeCompare(b.name)) : prev));
+      const result = await api.refreshPrices();
+      setRefreshNotice(`${result.pricesStored} price${result.pricesStored === 1 ? '' : 's'} added or updated`
+        + (result.securitiesFailed > 0 ? `; ${result.securitiesFailed} security(ies) could not be updated.` : '.'));
+      await loadWatchlist();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not add to the watchlist.');
-      void loadWatchlist();
+      setWatchlistError(err instanceof Error ? err.message : 'Could not get the latest prices.');
     } finally {
-      setAdding(false);
+      setRefreshing(false);
     }
   }
+
+  const { track, busy: adding, dialogs } = useTracking({
+    onTracked: (created) => {
+      setResults((prev) => prev && prev.map((x) => (x.identifiers.symbol === created.identifiers.symbol
+        ? { ...x, watchlistId: created.id } : x)));
+      setWatchlist((prev) => (prev ? [...prev, created].sort((a, b) => a.name.localeCompare(b.name)) : prev));
+    },
+    onError: (message) => {
+      setError(message);
+      void loadWatchlist();
+    },
+  });
+
+  // only what is of the kind and currency asked for
+  const shownFt = ftResults && filterFt(ftResults, options);
+  const shownYahoo = results && filterYahoo(results, options);
 
   return (
     <div className="stack has-wider">
       <Card title="Security Lookup" subtitle="Search by name, symbol, ISIN, SEDOL or CUSIP." wide as="section">
         <form onSubmit={onSubmit}>
+          <LookupOptionsFields idPrefix="lookup" value={options} onChange={setOptions}
+                               onSourceChange={() => { setResults(null); setFtResults(null); setError(null); }} />
           <Field label="Name or identifier" id="q" value={query} onChange={setQuery} maxLength={100} autoFocus />
           <SubmitButton busy={busy}>Search</SubmitButton>
         </form>
         <FormError message={error} />
 
-        {results && results.length === 0 && <p className="muted">No matching securities found.</p>}
-        {results && results.length > 0 && (
+        {source === 'FT' && shownFt && shownFt.length === 0 && <p className="muted">No matching securities found.</p>}
+        {source === 'FT' && shownFt && shownFt.length > 0 && (
+          <FtResultsTable results={shownFt} busy={adding} showTracked actionLabel="+"
+                          isTracked={(q) => (watchlist ?? []).some((w) => w.identifiers.ftSymbol === q.symbol)}
+                          actionTitle={(q) => `Track ${q.name} (${q.symbol})`}
+                          onAction={(q) => track({ kind: 'ft', quote: q })} />
+        )}
+        {source === 'YAHOO' && shownYahoo && shownYahoo.length === 0 && <p className="muted">No matching securities found.</p>}
+        {source === 'YAHOO' && shownYahoo && shownYahoo.length > 0 && (
           <table>
             <thead>
               <tr>
-                <th aria-label="Add to watchlist" />
-                <th>Name</th><th>Symbol</th><th>ISIN</th><th>SEDOL</th><th>CUSIP</th><th>Type</th><th>Currency</th>
-                <th>Watchlist</th>
+                <th aria-label="Track this security" />
+                <th>Name</th><th>Symbol</th><th>ISIN</th><th>Type</th><th>Currency</th>
+                <th>Tracked</th>
               </tr>
             </thead>
             <tbody>
-              {results.map((r) => {
+              {shownYahoo!.map((r) => {
                 const onWatchlist = r.watchlistId !== null;
                 return (
                   <tr key={r.identifiers.symbol}>
@@ -93,10 +121,10 @@ export default function SecurityLookupPage() {
                       <button
                         type="button"
                         className="icon-btn"
-                        title="Add to Watchlist"
-                        aria-label={`Add ${r.name} to Watchlist`}
+                        title="Track this security"
+                        aria-label={`Track ${r.name}`}
                         disabled={onWatchlist || adding}
-                        onClick={() => void addToWatchlist(r)}
+                        onClick={() => track({ kind: 'yahoo', result: r })}
                       >
                         +
                       </button>
@@ -104,11 +132,9 @@ export default function SecurityLookupPage() {
                     <td>{r.name}{r.exchange && <div className="muted">{r.exchange}</div>}</td>
                     <td>{r.identifiers.symbol}</td>
                     <td>{r.identifiers.isin ?? '—'}</td>
-                    <td>{r.identifiers.sedol ?? '—'}</td>
-                    <td>{r.identifiers.cusip ?? '—'}</td>
                     <td>{r.type ?? '—'}</td>
                     <td>{r.currency ?? '—'}{r.priceDivisor === 100 && <div className="muted">quoted in minor units</div>}</td>
-                    <td className="tick">{onWatchlist && <span title="On watchlist" aria-label="On watchlist">✓</span>}</td>
+                    <td className="tick">{onWatchlist && <span title="Tracked" aria-label="Tracked">✓</span>}</td>
                   </tr>
                 );
               })}
@@ -117,15 +143,21 @@ export default function SecurityLookupPage() {
         )}
       </Card>
 
-      <Card title="Watchlist" subtitle="Securities you are tracking." wider as="section">
+      <Card title="Tracked Securities" wider as="section">
         <FormError message={watchlistError} />
+        <p>
+          <button className="btn form-submit in-card" type="button" disabled={refreshing} onClick={() => void getLatestPrices()}>
+            {refreshing ? 'Please wait…' : 'Get Latest Prices'}
+          </button>
+        </p>
+        {refreshNotice && <p className="muted" role="status">{refreshNotice}</p>}
         {watchlist === null && !watchlistError && <p className="muted">Loading…</p>}
-        {watchlist && watchlist.length === 0 && <p className="muted">No securities on the watchlist yet.</p>}
+        {watchlist && watchlist.length === 0 && <p className="muted">No tracked securities yet.</p>}
         {watchlist && watchlist.length > 0 && (
           <div className="table-scroll">
           <table>
             <thead>
-              <tr><th>Name</th><th>Symbol</th><th>ISIN</th><th>SEDOL</th><th>CUSIP</th><th>Type</th><th>Currency</th>
+              <tr><th>Name</th><th>Symbol</th><th>ISIN</th><th>FT Symbol</th><th>Type</th><th>Currency</th>
                 <th>Prices From</th><th>Prices To</th><th className="num">Yahoo</th><th className="num">FT</th></tr>
             </thead>
             <tbody>
@@ -134,8 +166,7 @@ export default function SecurityLookupPage() {
                   <td>{s.name}{s.exchange && <div className="muted">{s.exchange}</div>}</td>
                   <td>{s.identifiers.symbol ?? '—'}</td>
                   <td>{s.identifiers.isin ?? '—'}</td>
-                  <td>{s.identifiers.sedol ?? '—'}</td>
-                  <td>{s.identifiers.cusip ?? '—'}</td>
+                  <td>{s.identifiers.ftSymbol ?? '—'}</td>
                   <td>{s.type}</td>
                   <td>{s.currency ?? '—'}{s.priceDivisor === 100 && <div className="muted">quoted in minor units</div>}</td>
                   <td>{s.prices.fromDate ? localeDate(s.prices.fromDate) : '—'}</td>
@@ -149,6 +180,7 @@ export default function SecurityLookupPage() {
           </div>
         )}
       </Card>
+      {dialogs}
     </div>
   );
 }

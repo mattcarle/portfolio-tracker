@@ -4,10 +4,10 @@ import java.util.regex.Pattern;
 
 /**
  * Identifier kinds stored in the identifier table. {@link #detect} recognises ISIN / CUSIP / SEDOL strings,
- * including their check digits; TICKER and OTHER are never detected, only stored.
+ * including their check digits; TICKER, FT (the symbol at FT.com) and OTHER are never detected, only stored.
  */
 public enum IdentifierType {
-    ISIN, CUSIP, SEDOL, TICKER, OTHER;
+    ISIN, CUSIP, SEDOL, TICKER, FT, OTHER;
 
     private static final Pattern ISIN_RE = Pattern.compile("[A-Z]{2}[A-Z0-9]{9}[0-9]");
     private static final Pattern CUSIP_RE = Pattern.compile("[A-Z0-9*@#]{8}[0-9]");

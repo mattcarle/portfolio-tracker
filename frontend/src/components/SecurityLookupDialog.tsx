@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { api, type Security, type SecurityResult } from '../api';
+import { api, type FtQuote, type Security, type SecurityResult } from '../api';
 import { FormError } from './ui';
+import FtResultsTable from './FtResultsTable';
+import LookupOptionsFields from './LookupOptionsFields';
+import { useTracking } from './useTracking';
+import { DEFAULT_OPTIONS, filterFt, filterYahoo, type LookupOptions } from '../lookup';
 
 /**
  * A modal security lookup, as on the Security Lookup page: search by name or identifier, then pick a result.
@@ -16,6 +20,11 @@ export default function SecurityLookupDialog({ onPick, onClose }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [results, setResults] = useState<SecurityResult[] | null>(null);
+  const [options, setOptions] = useState<LookupOptions>(DEFAULT_OPTIONS);
+  const source = options.source;
+  const [ftResults, setFtResults] = useState<FtQuote[] | null>(null);
+  /** the securities already tracked, to recognise an FT listing that is */
+  const [tracked, setTracked] = useState<Security[]>([]);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -29,34 +38,40 @@ export default function SecurityLookupDialog({ onPick, onClose }: {
     setBusy(true);
     setError(null);
     try {
-      setResults(await api.searchSecurities(q));
+      if (source === 'FT') setFtResults(await api.ftSearch(q));
+      else setResults(await api.searchSecurities(q));
     } catch (err) {
       setResults(null);
+      setFtResults(null);
       setError(err instanceof Error ? err.message : 'Search failed.');
     } finally {
       setBusy(false);
     }
   }
 
-  async function pick(r: SecurityResult) {
+  const { track, busy: adding, dialogs } = useTracking({
+    onTracked: (created) => onPick(created.id, created),
+    onError: setError,
+  });
+
+  useEffect(() => {
+    api.listSecurities().then(setTracked).catch(() => { /* only used to spot what is already tracked */ });
+  }, []);
+
+  function pick(r: SecurityResult) {
     if (r.watchlistId !== null) return onPick(r.watchlistId);
-    setBusy(true);
-    setError(null);
-    try {
-      const created = await api.createSecurity({
-        name: r.name,
-        type: r.securityType,
-        currency: r.currency,
-        exchange: r.exchange,
-        priceDivisor: r.priceDivisor,
-        identifiers: r.identifiers,
-      });
-      onPick(created.id, created);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not add to the watchlist.');
-      setBusy(false);
-    }
+    track({ kind: 'yahoo', result: r });
   }
+
+  function pickFt(q: FtQuote) {
+    const existing = tracked.find((t) => t.identifiers.ftSymbol === q.symbol);
+    if (existing) return onPick(existing.id);
+    track({ kind: 'ft', quote: q });
+  }
+
+  // only what is of the kind and currency asked for
+  const shownFt = ftResults && filterFt(ftResults, options);
+  const shownYahoo = results && filterYahoo(results, options);
 
   return (
     <dialog
@@ -69,16 +84,26 @@ export default function SecurityLookupDialog({ onPick, onClose }: {
       <div className="confirm-body">
         <h2 id="lookup-dialog-title">Security Lookup</h2>
         <p className="muted">Search by name, symbol, ISIN, SEDOL or CUSIP. A security not yet on your watchlist is added to it.</p>
+        <LookupOptionsFields idPrefix="dialog-lookup" value={options} onChange={setOptions}
+                             onSourceChange={() => { setResults(null); setFtResults(null); setError(null); }} />
         <form onSubmit={onSearch} className="inline-actions">
           <input id="lookup-q" aria-label="Name or identifier" value={query} maxLength={100} autoFocus
                  placeholder="Name or identifier" style={{ flex: '1 1 14rem' }}
                  onChange={(e) => setQuery(e.target.value)} />
-          <button className="btn form-submit" type="submit" disabled={busy}>{busy ? 'Please wait…' : 'Search'}</button>
+          <button className="btn form-submit" type="submit" disabled={busy || adding}>{busy ? 'Please wait…' : 'Search'}</button>
         </form>
         <FormError message={error} />
 
-        {results && results.length === 0 && <p className="muted">No matching securities found.</p>}
-        {results && results.length > 0 && (
+        {source === 'FT' && shownFt && shownFt.length === 0 && <p className="muted">No matching securities found.</p>}
+        {source === 'FT' && shownFt && shownFt.length > 0 && (
+          <FtResultsTable results={shownFt} busy={busy || adding} showTracked={false} actionLabel="Use"
+                          isTracked={() => false}
+                          actionTitle={(q) => tracked.some((t) => t.identifiers.ftSymbol === q.symbol)
+                            ? `Use ${q.name} (already tracked)` : `Track ${q.name} (${q.symbol}) and use`}
+                          onAction={pickFt} />
+        )}
+        {source === 'YAHOO' && shownYahoo && shownYahoo.length === 0 && <p className="muted">No matching securities found.</p>}
+        {source === 'YAHOO' && shownYahoo && shownYahoo.length > 0 && (
           <div className="table-scroll">
             <table>
               <thead>
@@ -89,10 +114,10 @@ export default function SecurityLookupDialog({ onPick, onClose }: {
                 </tr>
               </thead>
               <tbody>
-                {results.map((r) => (
+                {shownYahoo!.map((r) => (
                   <tr key={r.identifiers.symbol}>
                     <td>
-                      <button type="button" className="btn secondary" disabled={busy} onClick={() => void pick(r)}
+                      <button type="button" className="btn secondary" disabled={busy || adding} onClick={() => pick(r)}
                               title={r.watchlistId === null ? 'Add to the watchlist and use' : 'Use this security'}
                               aria-label={`Use ${r.name}`}>
                         Use
@@ -117,6 +142,7 @@ export default function SecurityLookupDialog({ onPick, onClose }: {
           <button type="button" className="btn secondary" onClick={onClose}>Close</button>
         </div>
       </div>
+      {dialogs}
     </dialog>
   );
 }

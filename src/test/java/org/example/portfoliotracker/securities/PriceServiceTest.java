@@ -178,4 +178,29 @@ class PriceServiceTest extends DatabaseTestSupport {
 
         assertThat(prices.closingPrices(fund.getId(), day, day).prices()).extracting(PriceDto::source).containsExactly("YAHOO");
     }
+
+    @Test
+    void ftPricesQuotedInPenceAreConvertedToPounds() {
+        Security fund = fund();
+        LocalDate day = LocalDate.of(2025, 12, 5);
+        when(ft.closingPrices("GB00B4PQW151:GBP", day, day)).thenReturn(new PriceSource.ClosingPrices("GBX",
+                List.of(new PriceSource.DailyClose(day, new BigDecimal("123.58")))));
+
+        PriceDto price = prices.allClosingPrices(fund.getId(), day, day).prices().get(0);
+
+        assertThat(price.source()).isEqualTo("FT");
+        assertThat(price.price()).isEqualByComparingTo("1.2358");
+    }
+
+    @Test
+    void aSecuritysOwnFtSymbolIsUsedInsteadOfItsIsin() {
+        Security etf = newSecurity("Etf", "GBP");
+        etf.setIdentifier(IdentifierType.FT, "VALL:LSE:GBP");
+        securities.save(etf);
+        LocalDate day = LocalDate.of(2025, 12, 5);
+        when(ft.closingPrices("VALL:LSE:GBP", day, day)).thenReturn(new PriceSource.ClosingPrices("GBP",
+                List.of(new PriceSource.DailyClose(day, new BigDecimal("3.64")))));
+
+        assertThat(prices.allClosingPrices(etf.getId(), day, day).prices()).extracting(PriceDto::source).containsExactly("FT");
+    }
 }

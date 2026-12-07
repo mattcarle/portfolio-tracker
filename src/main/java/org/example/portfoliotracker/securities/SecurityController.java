@@ -30,9 +30,13 @@ public class SecurityController {
     private final SecurityService securities;
     private final PriceService prices;
     private final SuggestedPriceService suggestedPrices;
+    private final PriceRefreshService refresh;
+    private final FtClient ft;
 
     public SecurityController(SecurityLookupService lookup, SecurityService securities, PriceService prices,
-                              SuggestedPriceService suggestedPrices) {
+                              SuggestedPriceService suggestedPrices, PriceRefreshService refresh, FtClient ft) {
+        this.refresh = refresh;
+        this.ft = ft;
         this.lookup = lookup;
         this.securities = securities;
         this.prices = prices;
@@ -56,6 +60,33 @@ public class SecurityController {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                     "The market data provider is unavailable. Please try again.");
         }
+    }
+
+    @GetMapping("/ft-search")
+    @Operation(summary = "Search FT.com",
+            description = "Looks up securities at FT.com by name, ticker or ISIN: one result per listing, with the "
+                    + "FT symbol that can be stored on a security to fetch its prices from FT. Results have no ISIN: "
+                    + "see ft-isin.")
+    public List<FtClient.Quote> ftSearch(@RequestParam("q") String q) {
+        if (q.isBlank() || q.length() > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a name or identifier to search for.");
+        }
+        try {
+            return ft.search(q.trim());
+        } catch (RestClientException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "FT.com is unavailable. Please try again.");
+        }
+    }
+
+    public record FtIsin(String isin) {
+    }
+
+    @GetMapping("/ft-isin")
+    @Operation(summary = "Get the ISIN of an FT.com result",
+            description = "Read from FT's summary page of the instrument, so only for funds and ETFs (assetClass "
+                    + "Funds or ETFs); the isin is null for anything else or when FT does not show it.")
+    public FtIsin ftIsin(@RequestParam String symbol, @RequestParam String assetClass) {
+        return new FtIsin(ft.isin(new FtClient.Quote(symbol, symbol, assetClass, null)).orElse(null));
     }
 
     @GetMapping
@@ -110,6 +141,15 @@ public class SecurityController {
         securities.get(id);   // 404 if there is no such security
         return suggestedPrices.suggest(id, date == null ? LocalDate.now() : date)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No price available."));
+    }
+
+    @PostMapping("/prices/refresh")
+    @Operation(summary = "Get the latest prices of all securities",
+            description = "Does what the daily 23:00 (London) schedule does, now: for every security and each price "
+                    + "source, fetches the prices from the day after the latest stored one up to today (from the earliest "
+                    + "holding date if there are none). Returns the number of prices stored and of securities that failed.")
+    public PriceRefreshService.Result refreshPrices() {
+        return refresh.refreshAll();
     }
 
     @PostMapping

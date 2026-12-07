@@ -105,6 +105,7 @@ h3 { font-size:1rem; margin:18px 0 6px; }
 .form-grid .field label { margin:12px 0 4px; }
 .form-grid .field .muted { margin:4px 0 0; font-size:.85rem; }
 .form-submit { width:auto; min-width:12rem; margin-top:20px; }
+.form-submit.in-card { margin-top:4px; }
 .list-header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px 24px; }
 .list-header label { margin:0 8px 0 0; }
 .list-header select { width:auto; }
@@ -123,3 +124,6 @@ table.holdings tbody.portfolio-group + tbody.portfolio-group::before { content:'
 table.holdings th.sortable button { all:unset; cursor:pointer; font-weight:inherit; white-space:nowrap; }
 table.holdings th.sortable button:hover, table.holdings th.sortable button:focus-visible { color:var(--accent); }
 .arrow-btn { vertical-align:middle; text-decoration:none; }
+.source-radios { border:0; margin:16px 0 0; padding:0; display:flex; gap:20px; align-items:center; }
+.source-radios legend { float:left; padding:0 12px 0 0; font-weight:600; }
+.source-radios label { margin:0; font-weight:400; }

@@ -45,6 +45,16 @@ export interface SecurityIdentifiers {
   isin: string | null;
   sedol: string | null;
   cusip: string | null;
+  /** the symbol at FT.com, used to fetch prices from there; optional */
+  ftSymbol?: string | null;
+}
+
+/** A search result from FT.com: one listing of a security. */
+export interface FtQuote {
+  symbol: string;
+  name: string;
+  assetClass: string | null;
+  xid: string | null;
 }
 
 /** A row of the security table (the watchlist). */
@@ -320,6 +330,12 @@ export const api = {
   listUsers: () => request<AdminUser[]>('GET', `${API}/users`),
   searchSecurities: (q: string) =>
     request<SecurityResult[]>('GET', `${API}/securities/search?q=${encodeURIComponent(q)}`),
+  ftSearch: (q: string) => request<FtQuote[]>('GET', `${API}/securities/ft-search?q=${encodeURIComponent(q)}`),
+  ftIsin: (symbol: string, assetClass: string) =>
+    request<{ isin: string | null }>('GET',
+      `${API}/securities/ft-isin?symbol=${encodeURIComponent(symbol)}&assetClass=${encodeURIComponent(assetClass)}`),
+  refreshPrices: () =>
+    request<{ pricesStored: number; securitiesFailed: number }>('POST', `${API}/securities/prices/refresh`),
   listSecurities: () => request<Security[]>('GET', `${API}/securities`),
   createSecurity: (input: SecurityInput) => request<Security>('POST', `${API}/securities`, { json: input }),
   updateSecurity: (id: number, input: SecurityInput) =>
