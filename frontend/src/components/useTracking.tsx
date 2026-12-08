@@ -8,8 +8,8 @@ import YahooMatchDialog from './YahooMatchDialog';
 export type Candidate = { kind: 'yahoo'; result: SecurityResult } | { kind: 'ft'; quote: FtQuote };
 
 /**
- * Tracking a security found by a lookup. From Yahoo, a fund or ETF first has its listing at FT chosen ("Find on FT"); a
- * stock is tracked straight away, as FT prices are not wanted for stocks. From
+ * Tracking a security found by a lookup. From Yahoo, a security (fund, ETF or stock) first has its listing at FT chosen
+ * ("Find on FT"), which may be skipped. From
  * FT, a fund or ETF has its ISIN read from FT and is looked up at Yahoo by it (preferring the listing in the FT
  * listing's currency); a stock, which has no ISIN, goes through "Find on Yahoo". The dialogs to render are returned
  * as {@code dialogs}; {@code busy} is true while the security is being created.
@@ -54,9 +54,8 @@ export function useTracking({ onTracked, onError }: {
   }
 
   function track(c: Candidate) {
-    // a stock needs no FT prices, so it is tracked straight away; a fund or ETF is matched to its FT listing
-    if (c.kind === 'yahoo' && c.result.securityType === 'STOCK') void create(inputFromYahoo(c.result, { ftSymbol: null, isin: null }));
-    else if (c.kind === 'yahoo') setFindingOnFt(c.result);
+    // a result from Yahoo, whatever its type, is matched to its FT listing (which can be skipped)
+    if (c.kind === 'yahoo') setFindingOnFt(c.result);
     else void trackFromFt(c.quote);
   }
 

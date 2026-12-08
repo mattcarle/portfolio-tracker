@@ -67,7 +67,7 @@ public class FtClient implements PriceSource {
 
     public FtClient() {
         var factory = new JdkClientHttpRequestFactory(
-                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build());
+                HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).connectTimeout(Duration.ofSeconds(5)).build());
         factory.setReadTimeout(Duration.ofSeconds(8));
         this.http = RestClient.builder()
                 .requestFactory(factory)
