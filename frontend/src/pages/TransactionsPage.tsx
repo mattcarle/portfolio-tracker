@@ -589,7 +589,7 @@ export default function TransactionsPage() {
       )}
 
       {ready && portfolioId !== null && (
-        <form onSubmit={onSubmit} onChange={() => setError(null)} className="panel-card">
+        <form onSubmit={onSubmit} onChange={() => { setError(null); setNotice(null); }} className="panel-card">
           <h2>{editing ? 'Edit transaction' : `New transaction in ${selected?.name}`}</h2>
           <div className="tabs" role="tablist" aria-label="Transaction kind">
             {TABS.map((t) => (
