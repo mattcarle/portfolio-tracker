@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Keeps the price table filled for securities that are traded. After a trade has committed, prices from the
@@ -117,9 +118,12 @@ public class PriceHistoryService {
             for (PriceDto dto : fetched) {
                 Price price = existing.get(dto.date() + " " + dto.source());
                 if (price == null) {
-                    toSave.add(new Price(securityId, dto.date(), dto.price(), dto.source()));
-                } else if (price.getPrice().compareTo(dto.price()) != 0) {
+                    Price created = new Price(securityId, dto.date(), dto.price(), dto.source());
+                    created.setAsOf(dto.asOf());
+                    toSave.add(created);
+                } else if (price.getPrice().compareTo(dto.price()) != 0 || !Objects.equals(price.getAsOf(), dto.asOf())) {
                     price.setPrice(dto.price());
+                    price.setAsOf(dto.asOf());
                     toSave.add(price);
                 }
             }

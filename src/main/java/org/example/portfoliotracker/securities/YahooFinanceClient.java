@@ -118,6 +118,11 @@ public class YahooFinanceClient implements PriceSource {
 
         // keyed by date so a repeated day (the latest bar can appear twice) keeps its last value
         TreeMap<LocalDate, BigDecimal> byDate = new TreeMap<>();
+        // the time of the latest trade (delayed, or the close once the market has shut) is the as-of time of the
+        // latest bar; the other bars are whole days
+        long latestTrade = meta.path("regularMarketTime").asLong(0);
+        LocalDate latestTradeDate = latestTrade == 0 ? null
+                : Instant.ofEpochSecond(latestTrade + gmtOffset).atZone(ZoneOffset.UTC).toLocalDate();
         for (int i = 0; i < timestamps.size(); i++) {
             JsonNode close = closes.path(i);
             if (!close.isNumber()) continue;                              // no trading data for that bar
@@ -128,7 +133,8 @@ public class YahooFinanceClient implements PriceSource {
             byDate.put(date, BigDecimal.valueOf(close.asDouble()).setScale(decimals, RoundingMode.HALF_UP));
         }
         List<DailyClose> out = new ArrayList<>();
-        byDate.forEach((date, close) -> out.add(new DailyClose(date, close)));
+        byDate.forEach((date, close) -> out.add(new DailyClose(date, close,
+                date.equals(latestTradeDate) && date.equals(byDate.lastKey()) ? Instant.ofEpochSecond(latestTrade) : null)));
         return new ClosingPrices(text(meta, "currency"), out);
     }
 

@@ -143,3 +143,9 @@ databaseChangeLog:
       changes:
         - sqlFile:
             path: db/changelog/016-identifier-ft.sql
+  - changeSet:
+      id: 017-price-as-of
+      author: portfolio-tracker
+      changes:
+        - sqlFile:
+            path: db/changelog/017-price-as-of.sql

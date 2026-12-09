@@ -39,6 +39,7 @@ interface Row {
   price: number | null;
   priceDate: string | null;
   priceSource: string | null;
+  priceAsOf: string | null;
   marketValue: number | null;
   bookValue: number | null;
   /** change in value since the previous price; null if there is none */
@@ -56,7 +57,7 @@ function toRows(holdings: Holding[]): Row[] {
     if (!row) {
       byKey.set(key, {
         key, securityId: h.securityId, name: h.securityName, portfolioId: h.portfolioId, portfolioName: h.portfolioName, currency: h.currency ?? '', quantity: h.quantity,
-        price: h.price, priceDate: h.priceDate, priceSource: h.priceSource, marketValue: h.marketValue, bookValue: h.bookValue,
+        price: h.price, priceDate: h.priceDate, priceSource: h.priceSource, priceAsOf: h.priceAsOf, marketValue: h.marketValue, bookValue: h.bookValue,
         dayGain: h.dayGain, dayBase,
       });
       continue;
@@ -118,6 +119,15 @@ function qty(n: number): string {
 }
 
 /** The name of a price source as shown to the user. */
+/** The tooltip of a price: where it came from and, if the source said, the time it is as of. */
+function priceTitle(r: Row): string | undefined {
+  if (!r.priceSource) return undefined;
+  const asOf = r.priceAsOf
+    ? `, as of ${new Date(r.priceAsOf).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}`
+    : '';
+  return `Source: ${sourceName(r.priceSource)}${asOf}`;
+}
+
 function sourceName(source: string): string {
   return source === 'YAHOO' ? 'Yahoo' : source === 'FT' ? 'FT' : source;
 }
@@ -237,7 +247,7 @@ function HoldingsTable({ rows, digits, cash, sort, onSort }: {
                   <td>{r.name}</td>
                   <td>{r.portfolioName}</td>
                   <td className="num">{qty(r.quantity)}</td>
-                  <td className="num" title={r.priceSource ? `Source: ${sourceName(r.priceSource)}` : undefined}>{priceText(r.price)}</td>
+                  <td className="num" title={priceTitle(r)}>{priceText(r.price)}</td>
                   <td className="num">{plain(r.marketValue, digits)}</td>
                   <td className="num">{plain(r.bookValue, digits)}</td>
                   <GainCell gain={totalGain(r)} digits={digits} />

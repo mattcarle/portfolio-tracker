@@ -11,7 +11,7 @@ import java.time.ZoneId;
 
 /**
  * Brings the price table up to date every day at 23:00 London time: for every security and each price source, the
- * prices from the day after the source's latest stored price up to today. A security with no stored price from a
+ * prices from the source's latest stored day (fetched again, as it may have been saved intraday) up to today. A security with no stored price from a
  * source starts at the earliest date it was held in any portfolio (and is skipped if it has never been held).
  */
 @Service
@@ -76,7 +76,8 @@ public class PriceRefreshService {
 
     private int refresh(long securityId, String source, LocalDate today) {
         LocalDate latest = priceRepository.findLatestDate(securityId, source);
-        LocalDate start = latest != null ? latest.plusDays(1) : holdings.findEarliestFromDate(securityId);
+        // the latest stored day is fetched again: a price saved while its market was open is not final
+        LocalDate start = latest != null ? latest : holdings.findEarliestFromDate(securityId);
         if (start == null || start.isAfter(today)) return 0;
         int written = 0;
         // one request covers a limited number of days

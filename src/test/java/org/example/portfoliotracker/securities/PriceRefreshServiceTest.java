@@ -49,18 +49,33 @@ class PriceRefreshServiceTest extends DatabaseTestSupport {
     }
 
     @Test
-    void eachSourceContinuesFromTheDayAfterItsLatestPrice() {
+    void eachSourceContinuesFromItsLatestDay() {
         Security fund = fund();
         priceRepository.save(new Price(fund.getId(), day("2026-12-01"), new BigDecimal("1.2"), Price.SOURCE_YAHOO));
         priceRepository.save(new Price(fund.getId(), day("2026-12-03"), new BigDecimal("1.3"), Price.SOURCE_FT));
-        when(yahoo.closingPrices("FUND", day("2026-12-02"), TODAY)).thenReturn(
+        when(yahoo.closingPrices("FUND", day("2026-12-01"), TODAY)).thenReturn(
                 new YahooFinanceClient.ClosingPrices("GBP", List.of(new PriceSource.DailyClose(day("2026-12-02"), new BigDecimal("1.25")))));
-        when(ft.closingPrices("GB00B4PQW151:GBP", day("2026-12-04"), TODAY)).thenReturn(closes("2026-12-04", "1.31"));
+        when(ft.closingPrices("GB00B4PQW151:GBP", day("2026-12-03"), TODAY)).thenReturn(closes("2026-12-04", "1.31"));
 
         assertThat(service().refresh(fund.getId(), TODAY)).isEqualTo(2);
 
         assertThat(priceRepository.findAll()).extracting(p -> p.getDate() + " " + p.getSource()).containsExactlyInAnyOrder(
                 "2026-12-01 YAHOO", "2026-12-02 YAHOO", "2026-12-03 FT", "2026-12-04 FT");
+    }
+
+    @Test
+    void theLatestStoredDayIsFetchedAgainAndCorrectedWithItsAsOfTime() {
+        Security fund = fund();
+        priceRepository.save(new Price(fund.getId(), day("2026-12-03"), new BigDecimal("1.20"), Price.SOURCE_YAHOO));
+        var asOf = java.time.Instant.parse("2026-12-03T11:45:00Z");
+        when(yahoo.closingPrices("FUND", day("2026-12-03"), TODAY)).thenReturn(new YahooFinanceClient.ClosingPrices("GBP",
+                List.of(new PriceSource.DailyClose(day("2026-12-03"), new BigDecimal("1.25"), asOf))));
+
+        assertThat(service().refresh(fund.getId(), TODAY)).isEqualTo(1);
+
+        Price p = priceRepository.findAll().get(0);
+        assertThat(p.getPrice()).isEqualByComparingTo("1.25");
+        assertThat(p.getAsOf()).isEqualTo(asOf);
     }
 
     @Test

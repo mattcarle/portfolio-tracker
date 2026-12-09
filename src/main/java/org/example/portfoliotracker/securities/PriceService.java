@@ -94,7 +94,7 @@ public class PriceService {
         // Yahoo quotes some markets in a minor unit (pence); the divisor converts to the security's currency
         BigDecimal divisor = BigDecimal.valueOf(security.getPriceDivisor());
         return yahoo.closingPrices(security.identifier(IdentifierType.TICKER), from, to).closes().stream()
-                .map(c -> new PriceDto(c.date(), c.close().divide(divisor, 6, RoundingMode.HALF_UP), Price.SOURCE_YAHOO))
+                .map(c -> new PriceDto(c.date(), c.close().divide(divisor, 6, RoundingMode.HALF_UP), Price.SOURCE_YAHOO, c.asOf()))
                 .toList();
     }
 
@@ -120,7 +120,7 @@ public class PriceService {
             BigDecimal divisor = ft.currency() != null && MINOR_UNITS.contains(ft.currency())
                     ? BigDecimal.valueOf(100) : BigDecimal.ONE;
             return ft.closes().stream()
-                    .map(c -> new PriceDto(c.date(), c.close().divide(divisor, 6, RoundingMode.HALF_UP), Price.SOURCE_FT))
+                    .map(c -> new PriceDto(c.date(), c.close().divide(divisor, 6, RoundingMode.HALF_UP), Price.SOURCE_FT, c.asOf()))
                     .toList();
         } catch (RuntimeException e) {
             log.warn("Could not get FT prices for security {}: {}", security.getId(), e.toString());

@@ -9,6 +9,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 
 /**
@@ -40,6 +41,10 @@ public class Price {
     @Column(nullable = false, updatable = false, length = 10)
     private String source = SOURCE_YAHOO;
 
+    /** The time the price is as of, if the source said (a price taken while the market was open); else null. */
+    @Column(name = "as_of")
+    private Instant asOf;
+
     protected Price() {
         // for JPA
     }
@@ -60,5 +65,7 @@ public class Price {
     public LocalDate getDate() { return date; }
     public BigDecimal getPrice() { return price; }
     public String getSource() { return source; }
+    public Instant getAsOf() { return asOf; }
     public void setPrice(BigDecimal price) { this.price = price; }
+    public void setAsOf(Instant asOf) { this.asOf = asOf; }
 }

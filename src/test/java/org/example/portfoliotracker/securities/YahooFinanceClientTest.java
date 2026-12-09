@@ -41,6 +41,18 @@ class YahooFinanceClientTest {
     }
 
     @Test
+    void theLatestBarIsAsOfTheTimeOfTheLatestTrade() throws Exception {
+        String delayed = NEW_YORK.replace("\"gmtoffset\":-18000,", "\"gmtoffset\":-18000,\"regularMarketTime\":1764774000,");
+
+        var prices = YahooFinanceClient.parseClosingPrices(json(delayed), day("2025-11-01"), day("2025-12-31"));
+
+        assertThat(prices.closes()).extracting(YahooFinanceClient.DailyClose::asOf).containsExactly(
+                null, null, null, java.time.Instant.ofEpochSecond(1764774000));
+        assertThat(YahooFinanceClient.parseClosingPrices(json(NEW_YORK), day("2025-11-01"), day("2025-12-31"))
+                .closes()).extracting(YahooFinanceClient.DailyClose::asOf).containsOnlyNulls();
+    }
+
+    @Test
     void datesAreTheExchangesLocalDatesNotUtc() throws Exception {
         // 23:30 UTC on 27 Nov is 08:30 on 28 Nov in Tokyo (+9h), so the bar belongs to the 28th
         String tokyo = """

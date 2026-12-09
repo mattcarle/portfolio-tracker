@@ -108,6 +108,8 @@ export interface Holding {
   priceDate: string | null;
   /** where the price came from: YAHOO or FT; null if there is none */
   priceSource: string | null;
+  /** the time the price is as of (ISO instant), when the source gave one; null for a whole day's close */
+  priceAsOf: string | null;
   /** quantity x price; null if the security has no price on or before the date */
   marketValue: number | null;
   /** cost of the quantity held by the average cost method; null if there are no trades */
