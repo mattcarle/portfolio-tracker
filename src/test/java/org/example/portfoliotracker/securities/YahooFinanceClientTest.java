@@ -53,6 +53,27 @@ class YahooFinanceClientTest {
     }
 
     @Test
+    void aLatestBarWithoutACloseUsesTheQuotedPriceOfTheLatestTrade() throws Exception {
+        // London, Mon 8 and Tue 9 Dec 2025 (08:00 UTC): the latest bar has no close but the latest trade was on its day
+        String london = """
+                {"chart":{"result":[{"meta":{"currency":"GBp","gmtoffset":0,"priceHint":2,
+                 "regularMarketPrice":109.05,"regularMarketTime":1765299600},
+                 "timestamp":[1765180800,1765267200],"indicators":{"quote":[{"close":[108.44999694824219,null]}]}}],
+                 "error":null}}
+                """;
+
+        var prices = YahooFinanceClient.parseClosingPrices(json(london), day("2025-12-01"), day("2025-12-31"));
+
+        assertThat(prices.closes()).extracting(c -> c.date() + " " + c.close().toPlainString())
+                .containsExactly("2025-12-08 108.45", "2025-12-09 109.05");
+        assertThat(prices.closes().get(1).asOf()).isEqualTo(java.time.Instant.ofEpochSecond(1765299600));
+        // a latest trade on an earlier day than the bar: the bar stays without a price
+        String stale = london.replace("1765299600", "1765180900");
+        assertThat(YahooFinanceClient.parseClosingPrices(json(stale), day("2025-12-01"), day("2025-12-31")).closes())
+                .hasSize(1);
+    }
+
+    @Test
     void datesAreTheExchangesLocalDatesNotUtc() throws Exception {
         // 23:30 UTC on 27 Nov is 08:30 on 28 Nov in Tokyo (+9h), so the bar belongs to the 28th
         String tokyo = """

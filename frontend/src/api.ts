@@ -336,6 +336,8 @@ export const api = {
   ftIsin: (symbol: string, assetClass: string) =>
     request<{ isin: string | null }>('GET',
       `${API}/securities/ft-isin?symbol=${encodeURIComponent(symbol)}&assetClass=${encodeURIComponent(assetClass)}`),
+  refreshPriceHistory: () =>
+    request<{ pricesStored: number; securitiesFailed: number }>('POST', `${API}/securities/prices/refresh-history`),
   refreshPrices: () =>
     request<{ pricesStored: number; securitiesFailed: number }>('POST', `${API}/securities/prices/refresh`),
   listSecurities: () => request<Security[]>('GET', `${API}/securities`),

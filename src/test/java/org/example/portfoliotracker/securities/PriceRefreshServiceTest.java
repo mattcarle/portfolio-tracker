@@ -79,6 +79,20 @@ class PriceRefreshServiceTest extends DatabaseTestSupport {
     }
 
     @Test
+    void refreshingTheHistoryStartsAtTheEarliestHoldingWhateverIsStored() {
+        Security fund = fund();
+        long portfolio = newPortfolio(newUser("history-owner"));
+        holdingRepository.save(new Holding(portfolio, fund, day("2026-03-02"), day("2026-07-01"), BigDecimal.ONE));
+        priceRepository.save(new Price(fund.getId(), day("2026-12-01"), new BigDecimal("1.2"), Price.SOURCE_YAHOO));
+        priceRepository.save(new Price(fund.getId(), day("2026-12-03"), new BigDecimal("1.3"), Price.SOURCE_FT));
+
+        service().refreshAllHistory();
+
+        verify(yahoo).closingPrices("FUND", day("2026-03-02"), LocalDate.now(PriceRefreshService.LONDON));
+        verify(ft).closingPrices("GB00B4PQW151:GBP", day("2026-03-02"), LocalDate.now(PriceRefreshService.LONDON));
+    }
+
+    @Test
     void withoutPricesTheEarliestHoldingDateIsTheStart() {
         Security fund = fund();
         long portfolio = newPortfolio(newUser("refresh-owner"));

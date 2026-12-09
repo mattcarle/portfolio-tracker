@@ -69,17 +69,17 @@ export default function SecurityLookupPage() {
     }
   }
 
-  async function getLatestPrices() {
+  async function getLatestPrices(history = false) {
     setRefreshing(true);
     setRefreshNotice(null);
     setWatchlistError(null);
     try {
-      const result = await api.refreshPrices();
+      const result = await (history ? api.refreshPriceHistory() : api.refreshPrices());
       setRefreshNotice(`${result.pricesStored} price${result.pricesStored === 1 ? '' : 's'} added or updated`
         + (result.securitiesFailed > 0 ? `; ${result.securitiesFailed} security(ies) could not be updated.` : '.'));
       await loadWatchlist();
     } catch (err) {
-      setWatchlistError(err instanceof Error ? err.message : 'Could not get the latest prices.');
+      setWatchlistError(err instanceof Error ? err.message : 'Could not refresh the prices.');
     } finally {
       setRefreshing(false);
     }
@@ -162,11 +162,16 @@ export default function SecurityLookupPage() {
 
       <Card title="Tracked Securities" wider as="section">
         <FormError message={watchlistError} />
-        <p>
+        <div className="button-row">
           <button className="btn form-submit in-card" type="button" disabled={refreshing} onClick={() => void getLatestPrices()}>
             {refreshing ? 'Please wait…' : 'Get Latest Prices'}
           </button>
-        </p>
+          <button className="btn form-submit in-card" type="button" disabled={refreshing}
+                  title="Fetch the prices again from the date of each security's earliest holding"
+                  onClick={() => void getLatestPrices(true)}>
+            {refreshing ? 'Please wait…' : 'Refresh Historical Prices'}
+          </button>
+        </div>
         {refreshNotice && <p className="muted" role="status">{refreshNotice}</p>}
         {watchlist === null && !watchlistError && <p className="muted">Loading…</p>}
         {watchlist && watchlist.length === 0 && <p className="muted">No tracked securities yet.</p>}

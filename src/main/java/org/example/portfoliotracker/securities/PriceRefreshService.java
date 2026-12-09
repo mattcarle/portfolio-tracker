@@ -46,12 +46,24 @@ public class PriceRefreshService {
 
     /** Refreshes the prices of every security (what the schedule does); a security that fails is logged and skipped. */
     public Result refreshAll() {
+        return refreshAll(false);
+    }
+
+    /**
+     * Fetches the prices of every security again from the date of its earliest holding up to today, whatever is
+     * already stored (a security never held is skipped); a security that fails is logged and skipped.
+     */
+    public Result refreshAllHistory() {
+        return refreshAll(true);
+    }
+
+    private Result refreshAll(boolean fromEarliestHolding) {
         LocalDate today = LocalDate.now(LONDON);
         int written = 0;
         int failed = 0;
         for (Security security : securities.findAllByOrderByNameAsc()) {
             try {
-                written += refresh(security.getId(), today);
+                written += refresh(security.getId(), today, fromEarliestHolding);
             } catch (RuntimeException e) {
                 failed++;
                 log.warn("Could not refresh the prices of security {}: {}", security.getId(), e.toString());
@@ -63,10 +75,14 @@ public class PriceRefreshService {
 
     /** Fetches the missing prices of each source for one security up to {@code today}; returns how many were stored. */
     int refresh(long securityId, LocalDate today) {
+        return refresh(securityId, today, false);
+    }
+
+    private int refresh(long securityId, LocalDate today, boolean fromEarliestHolding) {
         int written = 0;
         for (String source : new String[] {Price.SOURCE_YAHOO, Price.SOURCE_FT}) {
             try {
-                written += refresh(securityId, source, today);
+                written += refresh(securityId, source, today, fromEarliestHolding);
             } catch (RuntimeException e) {   // one source failing must not stop the other
                 log.warn("Could not refresh the {} prices of security {}: {}", source, securityId, e.toString());
             }
@@ -74,8 +90,8 @@ public class PriceRefreshService {
         return written;
     }
 
-    private int refresh(long securityId, String source, LocalDate today) {
-        LocalDate latest = priceRepository.findLatestDate(securityId, source);
+    private int refresh(long securityId, String source, LocalDate today, boolean fromEarliestHolding) {
+        LocalDate latest = fromEarliestHolding ? null : priceRepository.findLatestDate(securityId, source);
         // the latest stored day is fetched again: a price saved while its market was open is not final
         LocalDate start = latest != null ? latest : holdings.findEarliestFromDate(securityId);
         if (start == null || start.isAfter(today)) return 0;

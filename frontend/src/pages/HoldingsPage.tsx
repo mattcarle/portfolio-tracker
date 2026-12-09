@@ -122,9 +122,12 @@ function qty(n: number): string {
 /** The tooltip of a price: where it came from and, if the source said, the time it is as of. */
 function priceTitle(r: Row): string | undefined {
   if (!r.priceSource) return undefined;
+  // the time if the source gave one, otherwise just the day the price is for
   const asOf = r.priceAsOf
     ? `, as of ${new Date(r.priceAsOf).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}`
-    : '';
+    : r.priceDate
+      ? `, as of ${new Date(`${r.priceDate}T00:00:00`).toLocaleDateString('en-GB', { dateStyle: 'medium' })}`
+      : '';
   return `Source: ${sourceName(r.priceSource)}${asOf}`;
 }
 

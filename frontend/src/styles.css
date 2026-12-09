@@ -106,6 +106,7 @@ h3 { font-size:1rem; margin:18px 0 6px; }
 .form-grid .field .muted { margin:4px 0 0; font-size:.85rem; }
 .form-submit { width:auto; min-width:12rem; margin-top:20px; }
 .form-submit.in-card { margin-top:4px; }
+.button-row { display:flex; flex-wrap:wrap; gap:12px; margin:0 0 1em; }
 .list-header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px 24px; }
 .list-header label { margin:0 8px 0 0; }
 .list-header select { width:auto; }

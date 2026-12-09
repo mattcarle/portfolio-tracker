@@ -152,6 +152,15 @@ public class SecurityController {
         return refresh.refreshAll();
     }
 
+    @PostMapping("/prices/refresh-history")
+    @Operation(summary = "Refresh the historical prices of all securities",
+            description = "For every security and each price source, fetches the prices again from the date of the "
+                    + "security's earliest holding up to today, correcting any stored price that differs (a security "
+                    + "never held is skipped). Returns the number of prices stored and of securities that failed.")
+    public PriceRefreshService.Result refreshPriceHistory() {
+        return refresh.refreshAllHistory();
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Create a security",

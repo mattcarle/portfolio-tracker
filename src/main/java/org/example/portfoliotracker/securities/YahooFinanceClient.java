@@ -125,10 +125,18 @@ public class YahooFinanceClient implements PriceSource {
                 : Instant.ofEpochSecond(latestTrade + gmtOffset).atZone(ZoneOffset.UTC).toLocalDate();
         for (int i = 0; i < timestamps.size(); i++) {
             JsonNode close = closes.path(i);
-            if (!close.isNumber()) continue;                              // no trading data for that bar
             LocalDate date = Instant.ofEpochSecond(timestamps.path(i).asLong() + gmtOffset)
                     .atZone(ZoneOffset.UTC).toLocalDate();
             if (date.isBefore(from) || date.isAfter(to)) continue;
+            if (!close.isNumber()) {
+                // Yahoo sometimes sends the latest bar without a close (London stocks, after the close) although it
+                // quotes the price of the latest trade: use that for a bar on the day of the latest trade
+                JsonNode quoted = meta.path("regularMarketPrice");
+                if (quoted.isNumber() && date.equals(latestTradeDate) && i == timestamps.size() - 1) {
+                    byDate.put(date, BigDecimal.valueOf(quoted.asDouble()).setScale(decimals, RoundingMode.HALF_UP));
+                }
+                continue;                                                 // no trading data for that bar
+            }
             // Yahoo sends single-precision values (278.8500061035156); round to its display precision
             byDate.put(date, BigDecimal.valueOf(close.asDouble()).setScale(decimals, RoundingMode.HALF_UP));
         }
