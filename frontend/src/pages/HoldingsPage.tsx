@@ -115,7 +115,7 @@ function signed(n: number, digits: number): string {
 }
 
 function qty(n: number): string {
-  return n.toLocaleString(undefined, { maximumFractionDigits: 6 });
+  return n.toLocaleString(undefined, { maximumFractionDigits: 3 });
 }
 
 /** The name of a price source as shown to the user. */
