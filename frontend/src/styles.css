@@ -26,6 +26,17 @@ body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-u
 .toolbar label { margin:0 0 4px; }
 .toolbar select, .toolbar input { width:auto; min-width:12rem; }
 .toolbar .inline { display:flex; align-items:center; gap:12px; }
+.toolbar .inline .icon-btn { width:38px; height:38px; }
+.toolbar .inline .icon-btn svg { width:22px; height:22px; }
+/* the field fills the row so the button, in the date row, can sit at the right edge */
+.toolbar .field { flex:1; }
+/* stretches to the height of the date input, so the two line up exactly */
+.toolbar .toolbar-right { margin-left:auto; position:relative; align-self:stretch; display:flex; }
+.toolbar .toolbar-right .btn { margin-top:0; width:auto; padding:0 14px; }
+/* under the button without moving it or the content below */
+.toolbar .refresh-notice { position:absolute; right:0; top:100%; margin:4px 0 0; text-align:right; white-space:nowrap; }
+.toolbar { margin-bottom:24px; }
+.toolbar .inline .btn { margin-top:0; width:auto; padding:7px 14px; }
 .toolbar .check { display:flex; align-items:center; gap:8px; margin:8px 0 0; }
 .toolbar .check input { min-width:0; width:auto; margin:0; }
 .table-scroll { overflow-x:auto; }
@@ -33,7 +44,11 @@ body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-u
 .gain { color:var(--ok); }
 .loss { color:var(--err); }
 table.holdings { background:var(--card); }
-table.holdings tfoot th, table.holdings tfoot td { font-weight:700; border-top:2px solid var(--line); border-bottom:0; }
+table.holdings tr.total th, table.holdings tr.total td { font-weight:700; border-top:2px solid var(--line); border-bottom:0; }
+table.holdings tr.section-title th { padding:0; border-bottom:0; background:var(--bg); }
+table.holdings tr.section-title h3 { margin:0; padding:24px 8px 6px; }
+table.holdings tbody:first-of-type tr.section-title h3 { padding-top:6px; }
+table.holdings tr.section-note td { border-bottom:0; }
 .card { background:var(--card); width:100%; max-width:420px; padding:32px; border-radius:12px;
         box-shadow:0 2px 12px rgba(0,0,0,.12); }
 .card.wide { max-width:760px; }
@@ -121,7 +136,6 @@ h3 { font-size:1rem; margin:18px 0 6px; }
 .tab:disabled:not(.active) { opacity:.5; cursor:not-allowed; }
 .lookup-dialog { width:min(960px, calc(100vw - 32px)); }
 .lookup-dialog .btn { margin-top:0; width:auto; min-width:8rem; }
-table.holdings tbody.portfolio-group + tbody.portfolio-group::before { content:''; display:table-row; height:20px; }
 table.holdings th.sortable button { all:unset; cursor:pointer; font-weight:inherit; white-space:nowrap; }
 table.holdings th.sortable button:hover, table.holdings th.sortable button:focus-visible { color:var(--accent); }
 .arrow-btn { vertical-align:middle; text-decoration:none; }

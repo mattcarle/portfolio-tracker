@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { api, type Currency, type Holding } from '../api';
 import { localeDate } from '../dates';
@@ -139,27 +139,36 @@ function priceText(n: number | null): string {
   return n === null ? '—' : n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 }
 
-/** A gain or loss as amount and percentage, green for a gain and red for a loss. */
+/** A gain as a percentage of what it is a gain on; null if that is unknown or zero. */
+function gainPct(gain: Gain | null): number | null {
+  return gain === null || gain.base === null || gain.base === 0 ? null : (gain.amount / gain.base) * 100;
+}
+
+/** A gain or loss as an amount, green for a gain and red for a loss. */
 function GainCell({ gain, digits }: { gain: Gain | null; digits: number }) {
   if (gain === null) return <td className="num">—</td>;
   const cls = gain.amount > 0 ? 'gain' : gain.amount < 0 ? 'loss' : '';
-  const pct = gain.base === null || gain.base === 0 ? null : (gain.amount / gain.base) * 100;
-  return (
-    <td className={`num nowrap ${cls}`}>
-      {signed(gain.amount, digits)}
-      {pct !== null && ` (${signed(pct, 2)}%)`}
-    </td>
-  );
+  return <td className={`num nowrap ${cls}`}>{signed(gain.amount, digits)}</td>;
+}
+
+/** A gain or loss as a percentage, green for a gain and red for a loss. */
+function GainPctCell({ gain }: { gain: Gain | null }) {
+  const pct = gainPct(gain);
+  if (pct === null) return <td className="num">—</td>;
+  const cls = pct > 0 ? 'gain' : pct < 0 ? 'loss' : '';
+  return <td className={`num nowrap ${cls}`}>{signed(pct, 2)}%</td>;
 }
 
 // ---- table ------------------------------------------------------------------------------------------------------
 
-type SortKey = 'name' | 'marketValue' | 'bookValue' | 'totalGain' | 'dayGain';
+type SortKey = 'name' | 'marketValue' | 'bookValue' | 'totalGain' | 'totalGainPct' | 'dayGain' | 'dayGainPct';
 
 interface Sort {
   key: SortKey;
   direction: 'asc' | 'desc';
 }
+
+const DEFAULT_SORT: Sort = { key: 'marketValue', direction: 'desc' };
 
 /** The value a row is sorted on; null (unknown) sorts last in either direction. */
 function sortValue(r: Row, key: SortKey): string | number | null {
@@ -168,7 +177,9 @@ function sortValue(r: Row, key: SortKey): string | number | null {
     case 'marketValue': return r.marketValue;
     case 'bookValue': return r.bookValue;
     case 'totalGain': return totalGain(r)?.amount ?? null;
+    case 'totalGainPct': return gainPct(totalGain(r));
     case 'dayGain': return r.dayGain;
+    case 'dayGainPct': return gainPct(dayGain(r));
   }
 }
 
@@ -187,9 +198,15 @@ interface CashRow {
   amount: number;
 }
 
-/** `cash` are the balances to show as last rows (one per portfolio) and add to the market and book value totals; null to leave them out. */
-function HoldingsTable({ rows, digits, cash, sort, onSort }: {
-  rows: Row[]; digits: number; cash: CashRow[] | null; sort: Sort; onSort: (key: SortKey) => void;
+const COLUMNS = 11;
+
+/**
+ * One currency's section of the holdings table: a title, the column headers, the rows and the totals.
+ * The sections share one table, so that their columns are the same width.
+ * `cash` are the balances to show as last rows (one per portfolio) and add to the market and book value totals; null to leave them out.
+ */
+function HoldingsSection({ rows, code, title, digits, cash, sort, onSort }: {
+  rows: Row[]; code: string; title: ReactNode; digits: number; cash: CashRow[] | null; sort: Sort; onSort: (key: SortKey) => void;
 }) {
   const sorted = useMemo(() => [...rows].sort((a, b) => compareRows(a, b, sort)), [rows, sort]);
 
@@ -201,21 +218,9 @@ function HoldingsTable({ rows, digits, cash, sort, onSort }: {
       </button>
     </th>
   );
-  // the rows grouped by portfolio, by portfolio name, each group followed by its cash (a portfolio with only cash too)
-  const portfolioGroups = useMemo(() => {
-    const groups = new Map<number, { id: number; name: string; rows: Row[]; cash: CashRow | null }>();
-    for (const r of sorted) {
-      const g = groups.get(r.portfolioId) ?? { id: r.portfolioId, name: r.portfolioName, rows: [], cash: null };
-      g.rows.push(r);
-      groups.set(r.portfolioId, g);
-    }
-    for (const c of cash ?? []) {
-      const g = groups.get(c.portfolioId) ?? { id: c.portfolioId, name: c.portfolioName, rows: [], cash: null };
-      g.cash = c;
-      groups.set(c.portfolioId, g);
-    }
-    return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
-  }, [sorted, cash]);
+  // the cash rows come last, one per portfolio, by portfolio name
+  const cashRows = useMemo(
+    () => [...(cash ?? [])].sort((x, y) => x.portfolioName.localeCompare(y.portfolioName)), [cash]);
   const holdingsValue = sumKnown(sorted.map((r) => r.marketValue));
   const cashTotal = cash === null ? null : cash.reduce((n, c) => n + c.amount, 0);
   const marketValue = cashTotal === null ? holdingsValue : (holdingsValue ?? 0) + cashTotal;
@@ -227,68 +232,67 @@ function HoldingsTable({ rows, digits, cash, sort, onSort }: {
   const incomplete = sorted.some((r) => r.marketValue === null || r.bookValue === null || r.dayGain === null);
 
   return (
-    <>
-      <div className="table-scroll">
-        <table className="holdings">
-          <thead>
-            <tr>
-              {sortable('name', 'Name', false)}
-              <th>Portfolio</th>
-              <th className="num">Quantity</th>
-              <th className="num">Price</th>
-              {sortable('marketValue', 'Mkt Value')}
-              {sortable('bookValue', 'Book Value')}
-              {sortable('totalGain', 'Total Gain')}
-              {sortable('dayGain', 'Day Gain')}
-              <th>Latest</th>
-            </tr>
-          </thead>
-          {portfolioGroups.map((g) => (
-            <tbody key={g.id} className="portfolio-group">
-              {g.rows.map((r) => (
-                <tr key={r.key}>
-                  <td>{r.name}</td>
-                  <td>{r.portfolioName}</td>
-                  <td className="num">{qty(r.quantity)}</td>
-                  <td className="num" title={priceTitle(r)}>{priceText(r.price)}</td>
-                  <td className="num">{plain(r.marketValue, digits)}</td>
-                  <td className="num">{plain(r.bookValue, digits)}</td>
-                  <GainCell gain={totalGain(r)} digits={digits} />
-                  <GainCell gain={dayGain(r)} digits={digits} />
-                  <td className="nowrap">{r.priceDate ? localeDate(r.priceDate) : 'no price'}</td>
-                </tr>
-              ))}
-              {g.cash && (
-                <tr>
-                  <td>Cash</td>
-                  <td>{g.cash.portfolioName}</td>
-                  <td /><td />
-                  <td className="num">{plain(g.cash.amount, digits)}</td>
-                  <td className="num">{plain(g.cash.amount, digits)}</td>
-                  <td /><td /><td />
-                </tr>
-              )}
-            </tbody>
-          ))}
-          <tfoot>
-            <tr>
-              <th scope="row">Total</th>
-              <td /><td /><td />
-              <td className="num">{plain(marketValue, digits)}</td>
-              <td className="num">{plain(bookValue, digits)}</td>
-              <GainCell gain={total} digits={digits} />
-              <GainCell gain={day} digits={digits} />
-              <td />
-            </tr>
-          </tfoot>
-        </table>
-      </div>
+    <tbody className="currency-section" aria-label={code || 'No currency'}>
+      <tr className="section-title">
+        <th colSpan={COLUMNS}><h3>{title}</h3></th>
+      </tr>
+      <tr className="section-head">
+        {sortable('name', 'Name', false)}
+        <th>Portfolio</th>
+        <th className="num">Quantity</th>
+        <th className="num">Price</th>
+        {sortable('marketValue', 'Mkt Value')}
+        {sortable('bookValue', 'Book Value')}
+        {sortable('totalGain', `Gain ${code}`.trim())}
+        {sortable('totalGainPct', 'Gain %')}
+        {sortable('dayGain', `Day Gain ${code}`.trim())}
+        {sortable('dayGainPct', 'Day Gain %')}
+        <th>Latest</th>
+      </tr>
+      {sorted.map((r) => (
+        <tr key={r.key}>
+          <td>{r.name}</td>
+          <td>{r.portfolioName}</td>
+          <td className="num">{qty(r.quantity)}</td>
+          <td className="num" title={priceTitle(r)}>{priceText(r.price)}</td>
+          <td className="num">{plain(r.marketValue, digits)}</td>
+          <td className="num">{plain(r.bookValue, digits)}</td>
+          <GainCell gain={totalGain(r)} digits={digits} />
+          <GainPctCell gain={totalGain(r)} />
+          <GainCell gain={dayGain(r)} digits={digits} />
+          <GainPctCell gain={dayGain(r)} />
+          <td className="nowrap">{r.priceDate ? localeDate(r.priceDate) : 'no price'}</td>
+        </tr>
+      ))}
+      {cashRows.map((c) => (
+        <tr key={`cash-${c.portfolioId}`}>
+          <td>Cash</td>
+          <td>{c.portfolioName}</td>
+          <td /><td />
+          <td className="num">{plain(c.amount, digits)}</td>
+          <td className="num">{plain(c.amount, digits)}</td>
+          <td /><td /><td /><td /><td />
+        </tr>
+      ))}
+      <tr className="total">
+        <th scope="row">Total</th>
+        <td /><td /><td />
+        <td className="num">{plain(marketValue, digits)}</td>
+        <td className="num">{plain(bookValue, digits)}</td>
+        <GainCell gain={total} digits={digits} />
+        <GainPctCell gain={total} />
+        <GainCell gain={day} digits={digits} />
+        <GainPctCell gain={day} />
+        <td />
+      </tr>
       {incomplete && (
-        <p className="muted">
-          Holdings with no price, no trades or no earlier price are left out of the totals that need them.
-        </p>
+        <tr className="section-note">
+          <td colSpan={COLUMNS} className="muted">
+            Holdings with no price, no trades or no earlier price are left out of the totals that need them.
+          </td>
+        </tr>
       )}
-    </>
+    </tbody>
   );
 }
 
@@ -300,10 +304,31 @@ export default function HoldingsPage() {
   const [asOf, setAsOf] = useState(today);
   const [holdings, setHoldings] = useState<Holding[] | null>(null);
   const [showCash, setShowCash] = useState(false);
-  const [sort, setSort] = useState<Sort>({ key: 'marketValue', direction: 'desc' });
+  /** the sort of each currency's section, by currency code; a section not in here has the default sort */
+  const [sorts, setSorts] = useState<Record<string, Sort>>({});
   /** cash balances on the as-of date, per currency and portfolio; null until loaded */
   const [cash, setCash] = useState<Map<string, CashRow[]> | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshNotice, setRefreshNotice] = useState<string | null>(null);
+  /** bumped to reload the holdings after the prices have been refreshed */
+  const [reload, setReload] = useState(0);
+
+  async function getLatestPrices() {
+    setRefreshing(true);
+    setRefreshNotice(null);
+    setError(null);
+    try {
+      const result = await api.refreshPrices();
+      setRefreshNotice(`${result.pricesStored} price${result.pricesStored === 1 ? '' : 's'} added or updated`
+        + (result.securitiesFailed > 0 ? `; ${result.securitiesFailed} security(ies) could not be updated.` : '.'));
+      setReload((n) => n + 1);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not refresh the prices.');
+    } finally {
+      setRefreshing(false);
+    }
+  }
 
   useEffect(() => {
     api.listCurrencies().then(setCurrencies).catch(() => { /* values are still shown, to 2 decimals */ });
@@ -324,7 +349,7 @@ export default function HoldingsPage() {
         if (!stale) setError(err instanceof Error ? err.message : 'Could not load holdings.');
       });
     return () => { stale = true; };
-  }, [selectedId, asOf]);
+  }, [selectedId, asOf, reload]);
 
   // the cash balances, loaded when asked for and reloaded when the portfolio or the date changes
   useEffect(() => {
@@ -361,10 +386,16 @@ export default function HoldingsPage() {
   }, [holdings, cash, showCash]);
 
   /** Clicking the sorted column reverses it; another column starts ascending by name and descending otherwise. */
-  function onSort(key: SortKey) {
-    setSort((prev) => prev.key === key
-      ? { key, direction: prev.direction === 'asc' ? 'desc' : 'asc' }
-      : { key, direction: key === 'name' ? 'asc' : 'desc' });
+  function onSort(code: string, key: SortKey) {
+    setSorts((all) => {
+      const prev = all[code] ?? DEFAULT_SORT;
+      return {
+        ...all,
+        [code]: prev.key === key
+          ? { key, direction: prev.direction === 'asc' ? 'desc' : 'asc' }
+          : { key, direction: key === 'name' ? 'asc' : 'desc' },
+      };
+    });
   }
 
   const currencyOf = (code: string) => currencies.find((c) => c.code === code);
@@ -385,7 +416,11 @@ export default function HoldingsPage() {
           <div className="field">
             <label htmlFor="as-of">As of</label>
             <div className="inline">
-              <input id="as-of" type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} />
+              <input id="as-of" type="date" value={asOf} max={today()}
+                     onChange={(e) => { if (e.target.value <= today()) setAsOf(e.target.value); }} />
+              <button type="button" className="btn secondary" disabled={asOf === today()} onClick={() => setAsOf(today())}>
+                Today
+              </button>
               <button type="button" className="icon-btn" title="Previous Day" aria-label="Previous Day"
                       disabled={!asOf} onClick={() => setAsOf(addDays(asOf, -1))}>
                 <Chevron direction="left" />
@@ -394,6 +429,12 @@ export default function HoldingsPage() {
                       disabled={!asOf || asOf >= today()} onClick={() => setAsOf(addDays(asOf, 1))}>
                 <Chevron direction="right" />
               </button>
+              <div className="toolbar-right">
+                <button type="button" className="btn secondary" disabled={refreshing} onClick={() => void getLatestPrices()}>
+                  {refreshing ? 'Please wait…' : 'Get Latest Prices'}
+                </button>
+                {refreshNotice && <p className="muted refresh-notice" role="status">{refreshNotice}</p>}
+              </div>
             </div>
             <label className="check">
               <input type="checkbox" checked={showCash} onChange={(e) => setShowCash(e.target.checked)} />
@@ -409,20 +450,24 @@ export default function HoldingsPage() {
           {holdings !== null && (!showCash || cash !== null) && groups.length === 0 && (
             <p className="muted">No holdings on {localeDate(asOf)}.</p>
           )}
-          {groups.map(([code, rows]) => {
-            const currency = currencyOf(code);
-            return (
-              <section key={code} aria-label={code || 'No currency'}>
-                <h3>
-                  {code || 'No currency'}
-                  {currency && <span className="muted"> — {currency.name}</span>}
-                </h3>
-                <HoldingsTable rows={rows} digits={currency?.minorUnits ?? 2}
-                               cash={showCash && cash !== null ? (cash.get(code) ?? []) : null}
-                               sort={sort} onSort={onSort} />
-              </section>
-            );
-          })}
+          {groups.length > 0 && (
+            <div className="table-scroll">
+              <table className="holdings">
+                {groups.map(([code, rows]) => {
+                  const currency = currencyOf(code);
+                  return (
+                    <HoldingsSection key={code} rows={rows} code={code} digits={currency?.minorUnits ?? 2}
+                                     title={<>
+                                       {code || 'No currency'}
+                                       {currency && <span className="muted"> — {currency.name}</span>}
+                                     </>}
+                                     cash={showCash && cash !== null ? (cash.get(code) ?? []) : null}
+                                     sort={sorts[code] ?? DEFAULT_SORT} onSort={(key) => onSort(code, key)} />
+                  );
+                })}
+              </table>
+            </div>
+          )}
         </section>
       )}
     </main>
