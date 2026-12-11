@@ -266,6 +266,13 @@ function csrfToken(): string | undefined {
   return match ? decodeURIComponent(match[1]) : undefined;
 }
 
+let onUnauthorized: (() => void) | undefined;
+
+/** Registers what to do when the server says the session is no longer valid. */
+export function setUnauthorizedHandler(handler: (() => void) | undefined) {
+  onUnauthorized = handler;
+}
+
 interface RequestOptions {
   json?: unknown;
   form?: Record<string, string>;
@@ -303,6 +310,8 @@ async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string
     } catch {
       /* non-JSON error body */
     }
+    // A 401 from anywhere but the auth endpoints means the session has expired.
+    if (response.status === 401 && !url.startsWith(`${API}/auth/`)) onUnauthorized?.();
     throw new ApiError(response.status, message, fieldErrors);
   }
 

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { api, type UserInfo } from '../api';
+import { api, setUnauthorizedHandler, type UserInfo } from '../api';
 
 interface AuthState {
   loading: boolean;
@@ -35,6 +35,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  // When the session expires, drop the user; the routes then redirect to the login page.
+  useEffect(() => {
+    setUnauthorizedHandler(() => setUser(null));
+    return () => setUnauthorizedHandler(undefined);
+  }, []);
 
   const login = useCallback(
     async (username: string, password: string) => {
