@@ -322,7 +322,7 @@ function CardGain({ label, gain, digits, code }: { label: string; gain: Gain | n
 function sortOptions(gainLabel: string): [SortKey, string][] {
   return [
     ['name', 'Name'], ['marketValue', 'Mkt Value'], ['bookValue', 'Book Value'],
-    ['totalGain', 'Total Gain'], ['totalGainPct', 'Total Gain %'], ['dayGain', gainLabel], ['dayGainPct', `${gainLabel} %`],
+    ['totalGain', 'Total Δ'], ['totalGainPct', 'Total Δ %'], ['dayGain', gainLabel], ['dayGainPct', `${gainLabel} %`],
   ];
 }
 
@@ -346,7 +346,7 @@ function HoldingsCards({ rows, code, title, gainLabel, digits, cash, sort, onSor
           <dl className="hc-right">
             <div className="hc-item hc-mkt"><dt>Mkt Value</dt><dd className="hc-big">{money(plain(marketValue, digits), code)}</dd></div>
             <CardGain label={gainLabel} gain={day} digits={digits} code={code} />
-            <CardGain label="Total Gain" gain={total} digits={digits} code={code} />
+            <CardGain label="Total Δ" gain={total} digits={digits} code={code} />
           </dl>
         </div>
       </article>
@@ -384,7 +384,7 @@ function HoldingsCards({ rows, code, title, gainLabel, digits, cash, sort, onSor
             <dl className="hc-right">
               <div className="hc-item hc-mkt"><dt>Mkt Value</dt><dd className="hc-big">{money(plain(r.marketValue, digits), code)}</dd></div>
               <CardGain label={gainLabel} gain={dayGain(r)} digits={digits} code={code} />
-              <CardGain label="Total Gain" gain={totalGain(r)} digits={digits} code={code} />
+              <CardGain label="Total Δ" gain={totalGain(r)} digits={digits} code={code} />
             </dl>
           </div>
         </article>
@@ -434,8 +434,8 @@ function HoldingsSection({ rows, code, title, gainLabel, digits, cash, sort, onS
         {sortable('marketValue', 'Mkt Value')}
         <th className="num">Avg Price</th>
         {sortable('bookValue', 'Book Value')}
-        {sortable('totalGain', `Gain ${code}`.trim())}
-        {sortable('totalGainPct', 'Gain %')}
+        {sortable('totalGain', `Δ ${code}`.trim())}
+        {sortable('totalGainPct', 'Δ %')}
         {sortable('dayGain', `${gainLabel} ${code}`.trim())}
         {sortable('dayGainPct', `${gainLabel} %`)}
       </tr>
@@ -549,10 +549,10 @@ export default function HoldingsPage() {
     setVersusDate(value);
   }
 
-  // what the gain columns are called: Day Gain for the usual comparison with the previous working day
+  // what the gain columns are called: Day Δ for the usual comparison with the previous working day
   const gainLabel = !asOf || !versusDate || versusDate === previousWorkingDay(asOf)
-    ? 'Day Gain'
-    : `Gain vs ${new Date(`${versusDate}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`;
+    ? 'Day Δ'
+    : `Δ vs ${new Date(`${versusDate}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`;
 
   // reloaded when the portfolio or the dates change
   useEffect(() => {
@@ -640,7 +640,7 @@ export default function HoldingsPage() {
               </div>
               <span className="vs" aria-hidden="true">vs.</span>
               <div className="date-group">
-                <label htmlFor="versus">Versus</label>
+                <label htmlFor="versus" className="sr-only">Versus</label>
                 <input id="versus" type="date" value={versusDate} max={asOf ? addDays(asOf, -1) : undefined}
                        aria-invalid={versusError ? true : undefined} aria-describedby={versusError ? 'versus-error' : undefined}
                        onChange={(e) => onVersusChange(e.target.value)} />
