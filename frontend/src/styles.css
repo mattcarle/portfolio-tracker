@@ -26,6 +26,7 @@ body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-u
 .toolbar label { margin:0 0 4px; }
 .toolbar select, .toolbar input { width:auto; min-width:12rem; }
 .toolbar .inline { display:flex; align-items:center; gap:12px; }
+.toolbar #as-of { min-width:0; width:9.5rem; }
 .toolbar .inline .icon-btn { width:38px; height:38px; }
 .toolbar .inline .icon-btn svg { width:22px; height:22px; }
 /* the field fills the row so the button, in the date row, can sit at the right edge */
@@ -37,6 +38,8 @@ body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-u
 .toolbar .refresh-notice { position:absolute; right:0; top:100%; margin:4px 0 0; text-align:right; white-space:nowrap; }
 .toolbar { margin-bottom:24px; }
 .toolbar .inline .btn { margin-top:0; width:auto; padding:7px 14px; }
+.toolbar .refresh-icon { display:none; }
+@keyframes spin { to { transform:rotate(360deg); } }
 .toolbar .check { display:flex; align-items:center; gap:8px; margin:8px 0 0; }
 .toolbar .check input { min-width:0; width:auto; margin:0; }
 .table-scroll { overflow-x:auto; }
@@ -142,3 +145,71 @@ table.holdings th.sortable button:hover, table.holdings th.sortable button:focus
 .source-radios { border:0; margin:16px 0 0; padding:0; display:flex; gap:20px; align-items:center; }
 .source-radios legend { float:left; padding:0 12px 0 0; font-weight:600; }
 .source-radios label { margin:0; font-weight:400; }
+
+/* ---- holdings as cards, on narrow screens ---- */
+.holding-cards h3 { margin:20px 0 8px; }
+.card-sort { display:flex; align-items:center; gap:8px; margin-bottom:12px; }
+.card-sort label { margin:0; white-space:nowrap; }
+.card-sort select { width:auto; flex:1; }
+.holding-card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin-bottom:12px; }
+.holding-card h4 { margin:0; font-size:1.05rem; line-height:1.3; }
+.holding-card .hc-sub { margin:2px 0 10px; font-size:.85rem; }
+/* the same style as the field headings */
+.hc-asof { font-size:.75rem; font-style:italic; color:var(--muted); }
+/* one grid for both groups, so that the first row's values (Qty, Price, Mkt Value) share a bottom edge */
+.hc-body { display:grid; grid-template-columns:repeat(4, 1fr); gap:10px 8px; align-items:end; }
+.hc-body dl, .hc-body dd { margin:0; }
+.hc-left, .hc-right { display:contents; }
+.hc-left > :nth-child(1) { grid-area:1 / 1; }
+.hc-left > :nth-child(2) { grid-area:1 / 2; }
+.hc-left > :nth-child(3) { grid-area:2 / 1; align-self:start; }
+.hc-left > :nth-child(4) { grid-area:2 / 2; align-self:start; }
+.hc-left > :nth-child(5) { grid-area:3 / 1 / 4 / 5; }
+.hc-right > :nth-child(1) { grid-area:1 / 3 / 2 / 5; }
+.hc-right > :nth-child(2) { grid-area:2 / 3; align-self:start; }
+.hc-right > :nth-child(3) { grid-area:2 / 4; align-self:start; }
+.hc-item dt { font-size:.75rem; font-style:italic; color:var(--muted); }
+.hc-item dd { text-align:right; font-variant-numeric:tabular-nums; }
+.hc-big { font-size:1.3rem; line-height:1.2; }
+.hc-mkt .hc-big { font-size:1.4rem; }
+.hc-gain .hc-big { font-size:1.15rem; }
+.hc-gain .hc-small { font-size:.8rem; min-height:1.2em; }
+.hc-gain.gain, .hc-gain.loss { color:inherit; }
+.hc-gain.gain dd { color:var(--ok); }
+.hc-gain.loss dd { color:var(--err); }
+.hc-cash .hc-big, .hc-total .hc-big { margin:0; }
+.hc-total { border-width:2px; }
+@media (max-width:700px) {
+  .toolbar { gap:8px 16px; }
+  .toolbar .field { flex:1 1 100%; }
+  /* one row of compact controls: the date, Today, the day arrows, and the refresh icon at the right */
+  .toolbar .inline { flex-wrap:nowrap; gap:6px; }
+  .toolbar #as-of { width:8.5rem; padding-left:8px; padding-right:8px; }
+  .toolbar .inline .btn { padding:7px 10px; font-size:.9rem; }
+  .toolbar .inline .icon-btn { width:34px; height:34px; flex:none; }
+  .toolbar .toolbar-right { margin-left:auto; align-self:center; flex:none; }
+  .toolbar .refresh-notice { white-space:normal; max-width:9.5rem; }
+  .toolbar .toolbar-right .btn { width:34px; height:34px; padding:0; display:inline-flex; align-items:center; justify-content:center; }
+  .toolbar .refresh-icon { display:block; }
+  .toolbar .refresh-label { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+  .toolbar .refresh-btn.busy .refresh-icon { animation:spin 1s linear infinite; }
+}
+.ccy { font-size:.6em; font-weight:400; color:var(--muted); }
+
+/* narrow screens: Log out sits at the top right, level with the title; the rest of the navigation wraps beneath */
+@media (max-width:700px) {
+  .navbar nav::after { content:''; order:1; flex-basis:100%; height:0; }
+  .navbar .brand { order:0; border-bottom:3px solid transparent; }
+  .navbar .nav-logout { order:0; margin-left:auto; padding-right:0; }
+  .navbar nav > :not(.brand):not(.nav-logout):not(.nav-portfolio) { order:2; }
+}
+@media (max-width:700px) {
+  /* the page links are compact, to fit on one line; the portfolio selector has a line to itself beneath them */
+  .navbar nav > a { padding:8px 5px; font-size:.8rem; }
+  .navbar nav { gap:0 2px; padding:0 12px; }
+  .navbar nav > .nav-portfolio { order:3; flex-basis:100%; margin-left:0; padding:6px 0 8px; }
+  .navbar .nav-portfolio select { flex:1; max-width:none; }
+}
+@media (max-width:700px) {
+  .card { padding:20px 16px; }
+}

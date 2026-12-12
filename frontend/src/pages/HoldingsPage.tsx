@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { api, type Currency, type Holding } from '../api';
 import { localeDate } from '../dates';
-import { FormError } from '../components/ui';
+import { FormError, MessageDialog } from '../components/ui';
 import { usePortfolios } from '../PortfolioContext';
 
 /** Today's date in the browser's time zone, as yyyy-mm-dd. */
@@ -15,6 +15,32 @@ function addDays(date: string, days: number): string {
   const [y, m, d] = date.split('-').map(Number);
   return new Date(y, m - 1, d + days).toLocaleDateString('sv-SE');
 }
+
+function RefreshIcon() {
+  return (
+    <svg className="refresh-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"
+         strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+      <path d="M21 3v6h-6" />
+    </svg>
+  );
+}
+
+/** Whether the browser window matches a media query; follows changes (rotating a phone, resizing). */
+function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const list = window.matchMedia(query);
+    const onChange = () => setMatches(list.matches);
+    onChange();
+    list.addEventListener('change', onChange);
+    return () => list.removeEventListener('change', onChange);
+  }, [query]);
+  return matches;
+}
+
+/** Below this width the holdings are shown as cards rather than as a table. */
+const MOBILE_QUERY = '(max-width: 700px)';
 
 function Chevron({ direction }: { direction: 'left' | 'right' }) {
   return (
@@ -86,6 +112,11 @@ function dayGain(r: Row): Gain | null {
   return r.dayGain === null ? null : { amount: r.dayGain, base: r.dayBase };
 }
 
+/** The average price paid: the book value over the quantity; null if either is unknown or there is no quantity. */
+function averagePrice(r: Row): number | null {
+  return r.bookValue === null || r.quantity === 0 ? null : r.bookValue / r.quantity;
+}
+
 /** The sum of the gains that are known, or null if none is. */
 function sumGains(gains: (Gain | null)[]): Gain | null {
   const known = gains.filter((g): g is Gain => g !== null);
@@ -118,6 +149,20 @@ function qty(n: number): string {
   return n.toLocaleString(undefined, { maximumFractionDigits: 3 });
 }
 
+const CURRENCY_SYMBOLS: Record<string, string> = { USD: '$', GBP: '£', EUR: '€', JPY: '¥' };
+
+/**
+ * An amount, already formatted as text, with its currency: the symbol in front for USD, GBP, EUR and JPY (after any sign),
+ * otherwise the ISO code in small text after it. Text that is not an amount ('—') is left as it is.
+ */
+function money(text: string, code: string): ReactNode {
+  if (!/\d/.test(text) || !code) return text;
+  const symbol = CURRENCY_SYMBOLS[code];
+  if (symbol === undefined) return <>{text}<small className="ccy"> {code}</small></>;
+  const sign = /^[-+\u2212]/.test(text) ? text[0] : '';
+  return `${sign}${symbol}${text.slice(sign.length)}`;
+}
+
 /** The name of a price source as shown to the user. */
 /** The tooltip of a price: where it came from and, if the source said, the time it is as of. */
 function priceTitle(r: Row): string | undefined {
@@ -129,6 +174,15 @@ function priceTitle(r: Row): string | undefined {
       ? `, as of ${new Date(`${r.priceDate}T00:00:00`).toLocaleDateString('en-GB', { dateStyle: 'medium' })}`
       : '';
   return `Source: ${sourceName(r.priceSource)}${asOf}`;
+}
+
+/** Where a price is from and when: "Price as of 12 Dec 2026, 16:30 (Yahoo)" (just the date if the source gave no time). */
+function priceFromText(r: Row): string {
+  if (!r.priceSource || !r.priceDate) return 'no price';
+  const when = r.priceAsOf
+    ? new Date(r.priceAsOf).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
+    : new Date(`${r.priceDate}T00:00:00`).toLocaleDateString('en-GB', { dateStyle: 'medium' });
+  return `Price as of ${when} (${sourceName(r.priceSource)})`;
 }
 
 function sourceName(source: string): string {
@@ -200,6 +254,114 @@ interface CashRow {
 
 const COLUMNS = 11;
 
+/** The cash rows (one per portfolio, by portfolio name) and the totals of a currency's holdings and cash. */
+function sectionTotals(sorted: Row[], cash: CashRow[] | null) {
+  const cashRows = [...(cash ?? [])].sort((x, y) => x.portfolioName.localeCompare(y.portfolioName));
+  const holdingsValue = sumKnown(sorted.map((r) => r.marketValue));
+  const cashTotal = cash === null ? null : cash.reduce((n, c) => n + c.amount, 0);
+  const marketValue = cashTotal === null ? holdingsValue : (holdingsValue ?? 0) + cashTotal;
+  const holdingsBook = sumKnown(sorted.map((r) => r.bookValue));
+  const bookValue = cashTotal === null ? holdingsBook : (holdingsBook ?? 0) + cashTotal;
+  // cash is worth the same as its book value, so it adds nothing to the gain but does add to what it is a percentage of
+  const total = sumGains([...sorted.map(totalGain), ...(cashTotal === null ? [] : [{ amount: 0, base: cashTotal }])]);
+  const day = sumGains(sorted.map(dayGain));
+  const incomplete = sorted.some((r) => r.marketValue === null || r.bookValue === null || r.dayGain === null);
+  return { cashRows, marketValue, bookValue, total, day, incomplete };
+}
+
+/** A gain as a percentage (large) over the amount (small), green or red; for the cards. */
+function CardGain({ label, gain, digits, code }: { label: string; gain: Gain | null; digits: number; code: string }) {
+  const pct = gainPct(gain);
+  const cls = gain === null ? '' : gain.amount > 0 ? 'gain' : gain.amount < 0 ? 'loss' : '';
+  return (
+    <div className={`hc-item hc-gain ${cls}`}>
+      <dt>{label}</dt>
+      <dd className="hc-big">{pct === null ? '—' : `${signed(pct, 2)}%`}</dd>
+      <dd className="hc-small">{gain === null ? '' : money(signed(gain.amount, digits), code)}</dd>
+    </div>
+  );
+}
+
+const SORT_OPTIONS: [SortKey, string][] = [
+  ['name', 'Name'], ['marketValue', 'Mkt Value'], ['bookValue', 'Book Value'],
+  ['totalGain', 'Total Gain'], ['totalGainPct', 'Total Gain %'], ['dayGain', 'Day Gain'], ['dayGainPct', 'Day Gain %'],
+];
+
+/** One currency's holdings as cards, for narrow screens: the security's name, then its figures in two groups. */
+function HoldingsCards({ rows, code, title, digits, cash, sort, onSort }: {
+  rows: Row[]; code: string; title: ReactNode; digits: number; cash: CashRow[] | null; sort: Sort; onSort: (key: SortKey) => void;
+}) {
+  const sorted = useMemo(() => [...rows].sort((a, b) => compareRows(a, b, sort)), [rows, sort]);
+  const { cashRows, marketValue, bookValue, total, day, incomplete } = sectionTotals(sorted, cash);
+
+  return (
+    <section className="holding-cards" aria-label={code || 'No currency'}>
+      <h3>{title}</h3>
+
+      <article className="holding-card hc-total">
+        <h4>Total {code}</h4>
+        <div className="hc-body">
+          <dl className="hc-left">
+            <div className="hc-item"><dt>Book Value</dt><dd>{money(plain(bookValue, digits), code)}</dd></div>
+          </dl>
+          <dl className="hc-right">
+            <div className="hc-item hc-mkt"><dt>Mkt Value</dt><dd className="hc-big">{money(plain(marketValue, digits), code)}</dd></div>
+            <CardGain label="Day Gain" gain={day} digits={digits} code={code} />
+            <CardGain label="Total Gain" gain={total} digits={digits} code={code} />
+          </dl>
+        </div>
+      </article>
+      {incomplete && (
+        <p className="muted">Holdings with no price, no trades or no earlier price are left out of the totals that need them.</p>
+      )}
+
+      <div className="card-sort">
+        <label htmlFor={`sort-${code}`}>Sort by</label>
+        <select id={`sort-${code}`} value={sort.key} onChange={(e) => {
+          // choosing another column sorts it in its default direction
+          if (e.target.value !== sort.key) onSort(e.target.value as SortKey);
+        }}>
+          {SORT_OPTIONS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select>
+        <button type="button" className="icon-btn" onClick={() => onSort(sort.key)}
+                title={sort.direction === 'asc' ? 'Ascending' : 'Descending'}
+                aria-label={sort.direction === 'asc' ? 'Ascending: reverse the order' : 'Descending: reverse the order'}>
+          {sort.direction === 'asc' ? '▲' : '▼'}
+        </button>
+      </div>
+
+      {sorted.map((r) => (
+        <article className="holding-card" key={r.key}>
+          <h4>{r.name}</h4>
+          <p className="hc-sub muted">{r.portfolioName}</p>
+          <div className="hc-body">
+            <dl className="hc-left">
+              <div className="hc-item"><dt>Qty</dt><dd>{qty(r.quantity)}</dd></div>
+              <div className="hc-item"><dt>Price</dt><dd title={priceTitle(r)}>{money(priceText(r.price), code)}</dd></div>
+              <div className="hc-item"><dt>Book Value</dt><dd>{money(plain(r.bookValue, digits), code)}</dd></div>
+              <div className="hc-item"><dt>Avg Price</dt><dd>{money(priceText(averagePrice(r)), code)}</dd></div>
+              <div className="hc-asof">{priceFromText(r)}</div>
+            </dl>
+            <dl className="hc-right">
+              <div className="hc-item hc-mkt"><dt>Mkt Value</dt><dd className="hc-big">{money(plain(r.marketValue, digits), code)}</dd></div>
+              <CardGain label="Day Gain" gain={dayGain(r)} digits={digits} code={code} />
+              <CardGain label="Total Gain" gain={totalGain(r)} digits={digits} code={code} />
+            </dl>
+          </div>
+        </article>
+      ))}
+
+      {cashRows.map((c) => (
+        <article className="holding-card hc-cash" key={`cash-${c.portfolioId}`}>
+          <h4>Cash</h4>
+          <p className="hc-sub muted">{c.portfolioName}</p>
+          <p className="hc-big">{money(plain(c.amount, digits), code)}</p>
+        </article>
+      ))}
+    </section>
+  );
+}
+
 /**
  * One currency's section of the holdings table: a title, the column headers, the rows and the totals.
  * The sections share one table, so that their columns are the same width.
@@ -218,18 +380,7 @@ function HoldingsSection({ rows, code, title, digits, cash, sort, onSort }: {
       </button>
     </th>
   );
-  // the cash rows come last, one per portfolio, by portfolio name
-  const cashRows = useMemo(
-    () => [...(cash ?? [])].sort((x, y) => x.portfolioName.localeCompare(y.portfolioName)), [cash]);
-  const holdingsValue = sumKnown(sorted.map((r) => r.marketValue));
-  const cashTotal = cash === null ? null : cash.reduce((n, c) => n + c.amount, 0);
-  const marketValue = cashTotal === null ? holdingsValue : (holdingsValue ?? 0) + cashTotal;
-  const holdingsBook = sumKnown(sorted.map((r) => r.bookValue));
-  const bookValue = cashTotal === null ? holdingsBook : (holdingsBook ?? 0) + cashTotal;
-  // cash is worth the same as its book value, so it adds nothing to the gain but does add to what it is a percentage of
-  const total = sumGains([...sorted.map(totalGain), ...(cashTotal === null ? [] : [{ amount: 0, base: cashTotal }])]);
-  const day = sumGains(sorted.map(dayGain));
-  const incomplete = sorted.some((r) => r.marketValue === null || r.bookValue === null || r.dayGain === null);
+  const { cashRows, marketValue, bookValue, total, day, incomplete } = sectionTotals(sorted, cash);
 
   return (
     <tbody className="currency-section" aria-label={code || 'No currency'}>
@@ -261,7 +412,7 @@ function HoldingsSection({ rows, code, title, digits, cash, sort, onSort }: {
           <GainPctCell gain={totalGain(r)} />
           <GainCell gain={dayGain(r)} digits={digits} />
           <GainPctCell gain={dayGain(r)} />
-          <td className="nowrap">{r.priceDate ? localeDate(r.priceDate) : 'no price'}</td>
+          <td>{priceFromText(r)}</td>
         </tr>
       ))}
       {cashRows.map((c) => (
@@ -309,6 +460,7 @@ export default function HoldingsPage() {
   /** cash balances on the as-of date, per currency and portfolio; null until loaded */
   const [cash, setCash] = useState<Map<string, CashRow[]> | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const mobile = useMediaQuery(MOBILE_QUERY);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshNotice, setRefreshNotice] = useState<string | null>(null);
   /** bumped to reload the holdings after the prices have been refreshed */
@@ -430,10 +582,13 @@ export default function HoldingsPage() {
                 <Chevron direction="right" />
               </button>
               <div className="toolbar-right">
-                <button type="button" className="btn secondary" disabled={refreshing} onClick={() => void getLatestPrices()}>
-                  {refreshing ? 'Please wait…' : 'Get Latest Prices'}
+                {/* on narrow screens the icon replaces the text, which stays for screen readers */}
+                <button type="button" className={`btn secondary refresh-btn${refreshing ? ' busy' : ''}`} disabled={refreshing}
+                        title="Get Latest Prices" onClick={() => void getLatestPrices()}>
+                  <RefreshIcon />
+                  <span className="refresh-label">{refreshing ? 'Please wait…' : 'Get Latest Prices'}</span>
                 </button>
-                {refreshNotice && <p className="muted refresh-notice" role="status">{refreshNotice}</p>}
+                {refreshNotice && !mobile && <p className="muted refresh-notice" role="status">{refreshNotice}</p>}
               </div>
             </div>
             <label className="check">
@@ -444,13 +599,30 @@ export default function HoldingsPage() {
         </div>
       )}
 
+      {/* on a narrow screen the result of the refresh is a message box rather than a line on the page */}
+      <MessageDialog open={mobile && refreshNotice !== null} title="Latest Prices" onClose={() => setRefreshNotice(null)}>
+        <p>{refreshNotice}</p>
+      </MessageDialog>
+
       {selected && (
         <section>
           {!error && asOf && (holdings === null || (showCash && cash === null)) && <p className="muted">Loading…</p>}
           {holdings !== null && (!showCash || cash !== null) && groups.length === 0 && (
             <p className="muted">No holdings on {localeDate(asOf)}.</p>
           )}
-          {groups.length > 0 && (
+          {groups.length > 0 && mobile && groups.map(([code, rows]) => {
+            const currency = currencyOf(code);
+            return (
+              <HoldingsCards key={code} rows={rows} code={code} digits={currency?.minorUnits ?? 2}
+                             title={<>
+                               {code || 'No currency'}
+                               {currency && <span className="muted"> — {currency.name}</span>}
+                             </>}
+                             cash={showCash && cash !== null ? (cash.get(code) ?? []) : null}
+                             sort={sorts[code] ?? DEFAULT_SORT} onSort={(key) => onSort(code, key)} />
+            );
+          })}
+          {groups.length > 0 && !mobile && (
             <div className="table-scroll">
               <table className="holdings">
                 {groups.map(([code, rows]) => {

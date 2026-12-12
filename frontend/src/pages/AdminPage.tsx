@@ -15,6 +15,7 @@ export default function AdminPage() {
       <FormError message={error} />
       {!error && users === null && <p className="muted">Loading…</p>}
       {users && (
+        <div className="table-scroll">
         <table>
           <thead>
             <tr><th>User name</th><th>Role</th><th>Active</th><th>Created</th></tr>
@@ -30,6 +31,7 @@ export default function AdminPage() {
             ))}
           </tbody>
         </table>
+        </div>
       )}
     </Card>
   );

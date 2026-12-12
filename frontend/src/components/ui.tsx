@@ -147,3 +147,38 @@ export function ConfirmDialog({ open, title, confirmLabel = 'Confirm', danger, o
     </dialog>
   );
 }
+
+/** A modal message with a single OK button. Escape, OK or a click outside it calls onClose. */
+export function MessageDialog({ open, title, onClose, children }: {
+  open: boolean;
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open]);
+
+  return (
+    <dialog
+      ref={ref}
+      className="confirm-dialog"
+      aria-labelledby="message-dialog-title"
+      onCancel={(e) => { e.preventDefault(); onClose(); }}
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <div className="confirm-body">
+        <h2 id="message-dialog-title">{title}</h2>
+        {children}
+        <div className="confirm-actions">
+          <button type="button" className="btn" autoFocus onClick={onClose}>OK</button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
