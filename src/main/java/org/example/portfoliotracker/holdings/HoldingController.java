@@ -34,11 +34,15 @@ public class HoldingController {
                     + "price table has none). bookValue is the cost of the quantity still held, by the average cost "
                     + "method: the portfolio BUY and SELL trades in the security up to asOfDate are replayed, a buy "
                     + "adding quantity x price and a sale removing the units sold at the average cost at the time. "
-                    + "averagePrice is bookValue / quantity. Both are null if there are no such trades. previousPrice is the price before the one used, and dayGain = quantity x (price - previousPrice); both are null if there is no earlier price. 404 if the "
+                    + "averagePrice is bookValue / quantity. Both are null if there are no such trades. previousPrice is the price before the one used, and dayGain = quantity x (price - previousPrice); both are null if there is no earlier price. "
+                    + "With versusDate (yyyy-mm-dd, which needs asOfDate and must be earlier than it; otherwise 400) the holdings are compared with that date instead: "
+                    + "previousPrice is the latest price on or before versusDate and dayGain the change in value since then. 404 if the "
                     + "portfolio is not yours.")
     public List<HoldingDto> list(Authentication auth, @PathVariable long portfolioId,
                                  @RequestParam(required = false)
-                                 @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate asOfDate) {
-        return holdings.list(auth.getName(), portfolioId, asOfDate);
+                                 @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate asOfDate,
+                                 @RequestParam(required = false)
+                                 @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate versusDate) {
+        return holdings.list(auth.getName(), portfolioId, asOfDate, versusDate);
     }
 }

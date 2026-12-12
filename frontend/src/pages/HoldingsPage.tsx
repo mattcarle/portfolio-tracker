@@ -10,6 +10,43 @@ function today(): string {
   return new Date().toLocaleDateString('sv-SE');
 }
 
+/** The given date (yyyy-mm-dd) if it is a working day, otherwise the Friday before it. */
+function latestWorkingDay(date: string): string {
+  let d = date;
+  for (;;) {
+    const [y, m, day] = d.split('-').map(Number);
+    const weekday = new Date(y, m - 1, day).getDay();
+    if (weekday !== 0 && weekday !== 6) return d;
+    d = addDays(d, -1);
+  }
+}
+
+/** The date a given period before another (yyyy-mm-dd): a day is the previous working day; a month is the same day of the month (the last day if there is none). */
+type Period = '1D' | '1W' | '1M' | '3M' | '6M' | '1Y';
+const PERIODS: [Period, string][] = [
+  ['1D', 'the previous working day'], ['1W', '1 week earlier'], ['1M', '1 month earlier'],
+  ['3M', '3 months earlier'], ['6M', '6 months earlier'], ['1Y', '1 year earlier'],
+];
+function minusPeriod(date: string, period: Period): string {
+  if (period === '1D') return previousWorkingDay(date);
+  if (period === '1W') return addDays(date, -7);
+  const months = period === '1M' ? 1 : period === '3M' ? 3 : period === '6M' ? 6 : 12;
+  const [y, m, d] = date.split('-').map(Number);
+  const lastDay = new Date(y, m - 1 - months + 1, 0).getDate();   // the last day of the month it lands in
+  return new Date(y, m - 1 - months, Math.min(d, lastDay)).toLocaleDateString('sv-SE');
+}
+
+/** The working day (Monday to Friday; holidays are not known) before the given date (yyyy-mm-dd). */
+function previousWorkingDay(date: string): string {
+  let d = addDays(date, -1);
+  for (;;) {
+    const [y, m, day] = d.split('-').map(Number);
+    const weekday = new Date(y, m - 1, day).getDay();
+    if (weekday !== 0 && weekday !== 6) return d;
+    d = addDays(d, -1);
+  }
+}
+
 /** The date (yyyy-mm-dd) a number of days before or after the given one. */
 function addDays(date: string, days: number): string {
   const [y, m, d] = date.split('-').map(Number);
@@ -282,14 +319,16 @@ function CardGain({ label, gain, digits, code }: { label: string; gain: Gain | n
   );
 }
 
-const SORT_OPTIONS: [SortKey, string][] = [
-  ['name', 'Name'], ['marketValue', 'Mkt Value'], ['bookValue', 'Book Value'],
-  ['totalGain', 'Total Gain'], ['totalGainPct', 'Total Gain %'], ['dayGain', 'Day Gain'], ['dayGainPct', 'Day Gain %'],
-];
+function sortOptions(gainLabel: string): [SortKey, string][] {
+  return [
+    ['name', 'Name'], ['marketValue', 'Mkt Value'], ['bookValue', 'Book Value'],
+    ['totalGain', 'Total Gain'], ['totalGainPct', 'Total Gain %'], ['dayGain', gainLabel], ['dayGainPct', `${gainLabel} %`],
+  ];
+}
 
 /** One currency's holdings as cards, for narrow screens: the security's name, then its figures in two groups. */
-function HoldingsCards({ rows, code, title, digits, cash, sort, onSort }: {
-  rows: Row[]; code: string; title: ReactNode; digits: number; cash: CashRow[] | null; sort: Sort; onSort: (key: SortKey) => void;
+function HoldingsCards({ rows, code, title, gainLabel, digits, cash, sort, onSort }: {
+  rows: Row[]; code: string; title: ReactNode; gainLabel: string; digits: number; cash: CashRow[] | null; sort: Sort; onSort: (key: SortKey) => void;
 }) {
   const sorted = useMemo(() => [...rows].sort((a, b) => compareRows(a, b, sort)), [rows, sort]);
   const { cashRows, marketValue, bookValue, total, day, incomplete } = sectionTotals(sorted, cash);
@@ -306,7 +345,7 @@ function HoldingsCards({ rows, code, title, digits, cash, sort, onSort }: {
           </dl>
           <dl className="hc-right">
             <div className="hc-item hc-mkt"><dt>Mkt Value</dt><dd className="hc-big">{money(plain(marketValue, digits), code)}</dd></div>
-            <CardGain label="Day Gain" gain={day} digits={digits} code={code} />
+            <CardGain label={gainLabel} gain={day} digits={digits} code={code} />
             <CardGain label="Total Gain" gain={total} digits={digits} code={code} />
           </dl>
         </div>
@@ -321,7 +360,7 @@ function HoldingsCards({ rows, code, title, digits, cash, sort, onSort }: {
           // choosing another column sorts it in its default direction
           if (e.target.value !== sort.key) onSort(e.target.value as SortKey);
         }}>
-          {SORT_OPTIONS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          {sortOptions(gainLabel).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select>
         <button type="button" className="icon-btn" onClick={() => onSort(sort.key)}
                 title={sort.direction === 'asc' ? 'Ascending' : 'Descending'}
@@ -344,7 +383,7 @@ function HoldingsCards({ rows, code, title, digits, cash, sort, onSort }: {
             </dl>
             <dl className="hc-right">
               <div className="hc-item hc-mkt"><dt>Mkt Value</dt><dd className="hc-big">{money(plain(r.marketValue, digits), code)}</dd></div>
-              <CardGain label="Day Gain" gain={dayGain(r)} digits={digits} code={code} />
+              <CardGain label={gainLabel} gain={dayGain(r)} digits={digits} code={code} />
               <CardGain label="Total Gain" gain={totalGain(r)} digits={digits} code={code} />
             </dl>
           </div>
@@ -367,8 +406,8 @@ function HoldingsCards({ rows, code, title, digits, cash, sort, onSort }: {
  * The sections share one table, so that their columns are the same width.
  * `cash` are the balances to show as last rows (one per portfolio) and add to the market and book value totals; null to leave them out.
  */
-function HoldingsSection({ rows, code, title, digits, cash, sort, onSort }: {
-  rows: Row[]; code: string; title: ReactNode; digits: number; cash: CashRow[] | null; sort: Sort; onSort: (key: SortKey) => void;
+function HoldingsSection({ rows, code, title, gainLabel, digits, cash, sort, onSort }: {
+  rows: Row[]; code: string; title: ReactNode; gainLabel: string; digits: number; cash: CashRow[] | null; sort: Sort; onSort: (key: SortKey) => void;
 }) {
   const sorted = useMemo(() => [...rows].sort((a, b) => compareRows(a, b, sort)), [rows, sort]);
 
@@ -393,12 +432,12 @@ function HoldingsSection({ rows, code, title, digits, cash, sort, onSort }: {
         <th className="num">Quantity</th>
         <th className="num">Price</th>
         {sortable('marketValue', 'Mkt Value')}
+        <th className="num">Avg Price</th>
         {sortable('bookValue', 'Book Value')}
         {sortable('totalGain', `Gain ${code}`.trim())}
         {sortable('totalGainPct', 'Gain %')}
-        {sortable('dayGain', `Day Gain ${code}`.trim())}
-        {sortable('dayGainPct', 'Day Gain %')}
-        <th>Latest</th>
+        {sortable('dayGain', `${gainLabel} ${code}`.trim())}
+        {sortable('dayGainPct', `${gainLabel} %`)}
       </tr>
       {sorted.map((r) => (
         <tr key={r.key}>
@@ -407,12 +446,12 @@ function HoldingsSection({ rows, code, title, digits, cash, sort, onSort }: {
           <td className="num">{qty(r.quantity)}</td>
           <td className="num" title={priceTitle(r)}>{priceText(r.price)}</td>
           <td className="num">{plain(r.marketValue, digits)}</td>
+          <td className="num">{priceText(averagePrice(r))}</td>
           <td className="num">{plain(r.bookValue, digits)}</td>
           <GainCell gain={totalGain(r)} digits={digits} />
           <GainPctCell gain={totalGain(r)} />
           <GainCell gain={dayGain(r)} digits={digits} />
           <GainPctCell gain={dayGain(r)} />
-          <td>{priceFromText(r)}</td>
         </tr>
       ))}
       {cashRows.map((c) => (
@@ -421,20 +460,21 @@ function HoldingsSection({ rows, code, title, digits, cash, sort, onSort }: {
           <td>{c.portfolioName}</td>
           <td /><td />
           <td className="num">{plain(c.amount, digits)}</td>
+          <td />
           <td className="num">{plain(c.amount, digits)}</td>
-          <td /><td /><td /><td /><td />
+          <td /><td /><td /><td />
         </tr>
       ))}
       <tr className="total">
         <th scope="row">Total</th>
         <td /><td /><td />
         <td className="num">{plain(marketValue, digits)}</td>
+        <td />
         <td className="num">{plain(bookValue, digits)}</td>
         <GainCell gain={total} digits={digits} />
         <GainPctCell gain={total} />
         <GainCell gain={day} digits={digits} />
         <GainPctCell gain={day} />
-        <td />
       </tr>
       {incomplete && (
         <tr className="section-note">
@@ -452,7 +492,11 @@ function HoldingsSection({ rows, code, title, digits, cash, sort, onSort }: {
 export default function HoldingsPage() {
   const { portfolios, error: portfoliosError, entries, selected } = usePortfolios();
   const [currencies, setCurrencies] = useState<Currency[]>([]);
-  const [asOf, setAsOf] = useState(today);
+  // today, or the Friday if it is a weekend
+  const [asOf, setAsOf] = useState(() => latestWorkingDay(today()));
+  /** the earlier date the holdings are compared with; always before asOf (or empty while being typed) */
+  const [versusDate, setVersusDate] = useState(() => previousWorkingDay(latestWorkingDay(today())));
+  const [versusError, setVersusError] = useState<string | null>(null);
   const [holdings, setHoldings] = useState<Holding[] | null>(null);
   const [showCash, setShowCash] = useState(false);
   /** the sort of each currency's section, by currency code; a section not in here has the default sort */
@@ -488,20 +532,42 @@ export default function HoldingsPage() {
 
   const selectedId = selected?.id;
 
-  // reloaded when the portfolio or the date changes
+  // if the As Of date moves to or before the versus date, the versus date goes back to the working day before it
+  useEffect(() => {
+    if (asOf && versusDate && versusDate >= asOf) {
+      setVersusDate(previousWorkingDay(asOf));
+      setVersusError(null);
+    }
+  }, [asOf, versusDate]);
+
+  function onVersusChange(value: string) {
+    if (value && asOf && value >= asOf) {
+      setVersusError('The versus date must be earlier than the As Of date.');
+      return; // rejected: the field keeps its date
+    }
+    setVersusError(null);
+    setVersusDate(value);
+  }
+
+  // what the gain columns are called: Day Gain for the usual comparison with the previous working day
+  const gainLabel = !asOf || !versusDate || versusDate === previousWorkingDay(asOf)
+    ? 'Day Gain'
+    : `Gain vs ${new Date(`${versusDate}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`;
+
+  // reloaded when the portfolio or the dates change
   useEffect(() => {
     setHoldings(null);
-    if (!asOf || selectedId === undefined) return;
+    if (!asOf || !versusDate || versusDate >= asOf || selectedId === undefined) return;
     let stale = false;
     setError(null);
     // the server returns the holdings of the portfolio and of all its sub-portfolios
-    api.listHoldings(selectedId, asOf)
+    api.listHoldings(selectedId, asOf, versusDate)
       .then((loaded) => { if (!stale) setHoldings(loaded); })
       .catch((err) => {
         if (!stale) setError(err instanceof Error ? err.message : 'Could not load holdings.');
       });
     return () => { stale = true; };
-  }, [selectedId, asOf, reload]);
+  }, [selectedId, asOf, versusDate, reload]);
 
   // the cash balances, loaded when asked for and reloaded when the portfolio or the date changes
   useEffect(() => {
@@ -566,12 +632,22 @@ export default function HoldingsPage() {
       {entries.length > 0 && (
         <div className="toolbar">
           <div className="field">
-            <label htmlFor="as-of">As of</label>
             <div className="inline">
-              <input id="as-of" type="date" value={asOf} max={today()}
-                     onChange={(e) => { if (e.target.value <= today()) setAsOf(e.target.value); }} />
-              <button type="button" className="btn secondary" disabled={asOf === today()} onClick={() => setAsOf(today())}>
-                Today
+              <div className="date-group">
+                <label htmlFor="as-of">As of</label>
+                <input id="as-of" type="date" value={asOf} max={today()}
+                       onChange={(e) => { if (e.target.value <= today()) setAsOf(e.target.value); }} />
+              </div>
+              <span className="vs" aria-hidden="true">vs.</span>
+              <div className="date-group">
+                <label htmlFor="versus">Versus</label>
+                <input id="versus" type="date" value={versusDate} max={asOf ? addDays(asOf, -1) : undefined}
+                       aria-invalid={versusError ? true : undefined} aria-describedby={versusError ? 'versus-error' : undefined}
+                       onChange={(e) => onVersusChange(e.target.value)} />
+              </div>
+              <button type="button" className="btn secondary" disabled={asOf === latestWorkingDay(today())}
+                      title="The latest working day" onClick={() => setAsOf(latestWorkingDay(today()))}>
+                Current
               </button>
               <button type="button" className="icon-btn" title="Previous Day" aria-label="Previous Day"
                       disabled={!asOf} onClick={() => setAsOf(addDays(asOf, -1))}>
@@ -581,6 +657,15 @@ export default function HoldingsPage() {
                       disabled={!asOf || asOf >= today()} onClick={() => setAsOf(addDays(asOf, 1))}>
                 <Chevron direction="right" />
               </button>
+              <div className="range-buttons" role="group" aria-label="Compare with">
+                {PERIODS.map(([period, description]) => (
+                  <button key={period} type="button" className="range-btn" title={`Compare with ${description}`}
+                          disabled={!asOf} aria-pressed={!!asOf && versusDate === minusPeriod(asOf, period)}
+                          onClick={() => { setVersusDate(minusPeriod(asOf, period)); setVersusError(null); }}>
+                    {period}
+                  </button>
+                ))}
+              </div>
               <div className="toolbar-right">
                 {/* on narrow screens the icon replaces the text, which stays for screen readers */}
                 <button type="button" className={`btn secondary refresh-btn${refreshing ? ' busy' : ''}`} disabled={refreshing}
@@ -591,6 +676,7 @@ export default function HoldingsPage() {
                 {refreshNotice && !mobile && <p className="muted refresh-notice" role="status">{refreshNotice}</p>}
               </div>
             </div>
+            {versusError && <p id="versus-error" className="error" role="alert">{versusError}</p>}
             <label className="check">
               <input type="checkbox" checked={showCash} onChange={(e) => setShowCash(e.target.checked)} />
               Show Cash Balance
@@ -606,14 +692,14 @@ export default function HoldingsPage() {
 
       {selected && (
         <section>
-          {!error && asOf && (holdings === null || (showCash && cash === null)) && <p className="muted">Loading…</p>}
+          {!error && asOf && versusDate && (holdings === null || (showCash && cash === null)) && <p className="muted">Loading…</p>}
           {holdings !== null && (!showCash || cash !== null) && groups.length === 0 && (
             <p className="muted">No holdings on {localeDate(asOf)}.</p>
           )}
           {groups.length > 0 && mobile && groups.map(([code, rows]) => {
             const currency = currencyOf(code);
             return (
-              <HoldingsCards key={code} rows={rows} code={code} digits={currency?.minorUnits ?? 2}
+              <HoldingsCards key={code} rows={rows} code={code} gainLabel={gainLabel} digits={currency?.minorUnits ?? 2}
                              title={<>
                                {code || 'No currency'}
                                {currency && <span className="muted"> — {currency.name}</span>}
@@ -628,7 +714,7 @@ export default function HoldingsPage() {
                 {groups.map(([code, rows]) => {
                   const currency = currencyOf(code);
                   return (
-                    <HoldingsSection key={code} rows={rows} code={code} digits={currency?.minorUnits ?? 2}
+                    <HoldingsSection key={code} rows={rows} code={code} gainLabel={gainLabel} digits={currency?.minorUnits ?? 2}
                                      title={<>
                                        {code || 'No currency'}
                                        {currency && <span className="muted"> — {currency.name}</span>}

@@ -26,18 +26,34 @@ body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-u
 .toolbar label { margin:0 0 4px; }
 .toolbar select, .toolbar input { width:auto; min-width:12rem; }
 .toolbar .inline { display:flex; align-items:center; gap:12px; }
-.toolbar #as-of { min-width:0; width:9.5rem; }
-.toolbar .inline .icon-btn { width:38px; height:38px; }
-.toolbar .inline .icon-btn svg { width:22px; height:22px; }
+.toolbar #as-of, .toolbar #versus { min-width:0; width:9.5rem; }
+/* the labels sit above their inputs without taking part in the row's centring, so the buttons line up with the inputs */
+.toolbar .inline { padding-top:1.75rem; }
+.toolbar .date-group { position:relative; }
+.toolbar .date-group label { position:absolute; bottom:100%; left:0; margin:0 0 4px; white-space:nowrap; }
+.toolbar .vs { color:var(--muted); font-style:italic; }
+/* the buttons in the row (Current, the day arrows, the ranges and refresh) are all the same height */
+.toolbar .inline { --btn-h:30px; }
+.toolbar .inline .btn, .toolbar .inline .icon-btn, .toolbar .inline .range-btn {
+  box-sizing:border-box; height:var(--btn-h); padding-top:0; padding-bottom:0; display:inline-flex; align-items:center; justify-content:center; }
+.toolbar .inline .icon-btn { width:var(--btn-h); }
+.toolbar .inline .icon-btn svg { width:18px; height:18px; }
+/* date range shortcuts: they set the versus date, and are right-aligned */
+.toolbar .range-buttons { display:flex; gap:4px; margin-left:auto; }
+.toolbar .range-btn { padding:4px 8px; border:1px solid var(--accent); border-radius:6px; background:transparent; color:var(--accent);
+                      font:inherit; font-size:.8rem; font-weight:600; cursor:pointer; }
+.toolbar .range-btn:hover:not(:disabled), .toolbar .range-btn:focus-visible { background:var(--accent); color:#fff; }
+.toolbar .range-btn[aria-pressed='true'] { background:var(--accent); color:#fff; }
+.toolbar .range-btn:disabled { border-color:var(--line); color:var(--muted); opacity:.5; cursor:not-allowed; }
 /* the field fills the row so the button, in the date row, can sit at the right edge */
 .toolbar .field { flex:1; }
 /* stretches to the height of the date input, so the two line up exactly */
-.toolbar .toolbar-right { margin-left:auto; position:relative; align-self:stretch; display:flex; }
-.toolbar .toolbar-right .btn { margin-top:0; width:auto; padding:0 14px; }
+.toolbar .toolbar-right { margin-left:4px; position:relative; align-self:center; display:flex; }
+.toolbar .toolbar-right .btn { margin-top:0; width:auto; padding-left:14px; padding-right:14px; }
 /* under the button without moving it or the content below */
 .toolbar .refresh-notice { position:absolute; right:0; top:100%; margin:4px 0 0; text-align:right; white-space:nowrap; }
 .toolbar { margin-bottom:24px; }
-.toolbar .inline .btn { margin-top:0; width:auto; padding:7px 14px; }
+.toolbar .inline .btn { margin-top:0; width:auto; padding-left:14px; padding-right:14px; }
 .toolbar .refresh-icon { display:none; }
 @keyframes spin { to { transform:rotate(360deg); } }
 .toolbar .check { display:flex; align-items:center; gap:8px; margin:8px 0 0; }
@@ -168,7 +184,7 @@ table.holdings th.sortable button:hover, table.holdings th.sortable button:focus
 .hc-right > :nth-child(1) { grid-area:1 / 3 / 2 / 5; }
 .hc-right > :nth-child(2) { grid-area:2 / 3; align-self:start; }
 .hc-right > :nth-child(3) { grid-area:2 / 4; align-self:start; }
-.hc-item dt { font-size:.75rem; font-style:italic; color:var(--muted); }
+.hc-item dt { font-size:.75rem; font-style:italic; color:var(--muted); text-align:right; }
 .hc-item dd { text-align:right; font-variant-numeric:tabular-nums; }
 .hc-big { font-size:1.3rem; line-height:1.2; }
 .hc-mkt .hc-big { font-size:1.4rem; }
@@ -179,17 +195,34 @@ table.holdings th.sortable button:hover, table.holdings th.sortable button:focus
 .hc-gain.loss dd { color:var(--err); }
 .hc-cash .hc-big, .hc-total .hc-big { margin:0; }
 .hc-total { border-width:2px; }
+/* the Total card has no Qty, Price or Avg Price, so its figures are larger and Book Value takes the bottom left */
+.hc-total .hc-body { grid-template-columns:1.5fr 1fr 1fr; }
+.hc-total .hc-right > :nth-child(1) { grid-area:1 / 1 / 2 / 4; }
+.hc-total .hc-left > :nth-child(1) { grid-area:2 / 1; align-self:start; }
+.hc-total .hc-right > :nth-child(2) { grid-area:2 / 2; }
+.hc-total .hc-right > :nth-child(3) { grid-area:2 / 3; }
+.hc-total .hc-mkt .hc-big { font-size:1.8rem; }
+.hc-total .hc-left dd { font-size:1.25rem; text-align:left; }
+.hc-total .hc-left dt { text-align:left; }
+.hc-total .hc-gain .hc-big { font-size:1.25rem; }
+.hc-total .hc-gain .hc-small { font-size:.85rem; }
 @media (max-width:700px) {
   .toolbar { gap:8px 16px; }
   .toolbar .field { flex:1 1 100%; }
-  /* one row of compact controls: the date, Today, the day arrows, and the refresh icon at the right */
-  .toolbar .inline { flex-wrap:nowrap; gap:6px; }
-  .toolbar #as-of { width:8.5rem; padding-left:8px; padding-right:8px; }
-  .toolbar .inline .btn { padding:7px 10px; font-size:.9rem; }
-  .toolbar .inline .icon-btn { width:34px; height:34px; flex:none; }
-  .toolbar .toolbar-right { margin-left:auto; align-self:center; flex:none; }
+  /* the date picker has a row to itself; Today, the day arrows and the refresh icon (at the right) are on the row below */
+  .toolbar .inline { flex-wrap:wrap; gap:8px; }
+  .toolbar .inline::before { content:''; order:1; flex-basis:100%; height:0; }
+  /* first row: the two dates and the refresh icon at the right; second row: Current, the day arrows and the ranges at the right */
+  .toolbar .inline > :not(.date-group):not(.vs):not(.toolbar-right) { order:2; }
+  .toolbar .inline { gap:6px; }
+  .toolbar #as-of, .toolbar #versus { width:7.5rem; padding:8px 6px; font-size:.9rem; }
+  .toolbar .inline .btn { padding-left:10px; padding-right:10px; font-size:.85rem; }
+  .toolbar .inline .icon-btn { flex:none; }
+  .toolbar .range-btn { padding-left:6px; padding-right:6px; font-size:.75rem; }
+  .toolbar .range-buttons { gap:3px; }
+  .toolbar .toolbar-right { order:0; margin-left:auto; align-self:center; flex:none; }
   .toolbar .refresh-notice { white-space:normal; max-width:9.5rem; }
-  .toolbar .toolbar-right .btn { width:34px; height:34px; padding:0; display:inline-flex; align-items:center; justify-content:center; }
+  .toolbar .toolbar-right .btn { width:var(--btn-h); padding:0; }
   .toolbar .refresh-icon { display:block; }
   .toolbar .refresh-label { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
   .toolbar .refresh-btn.busy .refresh-icon { animation:spin 1s linear infinite; }

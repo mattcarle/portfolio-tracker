@@ -117,6 +117,8 @@ export interface Holding {
   averagePrice: number | null;
   /** the price before `price` (the latest one dated before priceDate); null if there is none */
   previousPrice: number | null;
+  /** the date of previousPrice */
+  previousPriceDate: string | null;
   /** quantity x (price - previousPrice); null if there is no previous price */
   dayGain: number | null;
 }
@@ -357,10 +359,13 @@ export const api = {
   listPortfolios: () => request<Portfolio[]>('GET', `${API}/portfolios`),
   /**
    * The holdings of the portfolio and of all its sub-portfolios. Without asOfDate: every holding period, unvalued.
-   * With it: the holdings in force on that date, valued.
+   * With it: the holdings in force on that date, valued. With versusDate (earlier than asOfDate): the gain is the change
+   * in value since that date, rather than since the previous price.
    */
-  listHoldings: (portfolioId: number, asOfDate?: string) =>
-    request<Holding[]>('GET', `${API}/portfolios/${portfolioId}/holdings${asOfDate ? `?asOfDate=${asOfDate}` : ''}`),
+  listHoldings: (portfolioId: number, asOfDate?: string, versusDate?: string) =>
+    request<Holding[]>('GET',
+      `${API}/portfolios/${portfolioId}/holdings${asOfDate
+        ? `?asOfDate=${asOfDate}${versusDate ? `&versusDate=${versusDate}` : ''}` : ''}`),
   /** The most recent transactions in one currency (default: the currency of the latest transaction). */
   listTransactions: (portfolioId: number, currency?: string) =>
     request<TransactionList>('GET',

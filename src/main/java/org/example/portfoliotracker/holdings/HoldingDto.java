@@ -21,13 +21,16 @@ import java.time.LocalDate;
  * asked for.
  * <p>{@code previousPrice} is the price before {@code price} (the latest one dated before {@code priceDate}), and
  * {@code dayGain} the change in the holding's value since then: quantity x (price - previousPrice). Both are null if
- * there is no such earlier price. It assumes the quantity held did not change in between.
+ * there is no such earlier price. It assumes the quantity held did not change in between. {@code previousPriceDate}
+ * is the date of {@code previousPrice}.
+ * <p>When the list was requested to be compared with an earlier date, {@code previousPrice} is instead the latest
+ * price on or before that date, and {@code dayGain} the change in the holding's value since then.
  */
 public record HoldingDto(Long id, Long portfolioId, String portfolioName, Long securityId, String securityName, String symbol, String currency,
                          LocalDate fromDate, LocalDate toDate, BigDecimal quantity,
                          BigDecimal price, LocalDate priceDate, String priceSource, java.time.Instant priceAsOf, BigDecimal marketValue,
                          BigDecimal bookValue, BigDecimal averagePrice,
-                         BigDecimal previousPrice, BigDecimal dayGain) {
+                         BigDecimal previousPrice, LocalDate previousPriceDate, BigDecimal dayGain) {
 
     /**
      * @param price         the price to value the holding at, or null
@@ -49,6 +52,6 @@ public record HoldingDto(Long id, Long portfolioId, String portfolioName, Long s
         return new HoldingDto(h.getId(), h.getPortfolioId(), h.getPortfolioName(), s.getId(), s.getName(), s.identifier(IdentifierType.TICKER), s.getCurrency(),
                 h.getFromDate(), h.getToDate(), h.getQuantity(),
                 price == null ? null : price.getPrice(), price == null ? null : price.getDate(), price == null ? null : price.getSource(), price == null ? null : price.getAsOf(), marketValue,
-                bookValue, averagePrice, previous == null ? null : previous.getPrice(), dayGain);
+                bookValue, averagePrice, previous == null ? null : previous.getPrice(), previous == null ? null : previous.getDate(), dayGain);
     }
 }

@@ -87,6 +87,44 @@ class HoldingServiceTest extends DatabaseTestSupport {
     }
 
     @Test
+    void comparesWithTheLatestPriceOnOrBeforeTheVersusDate() {
+        // 10 held on 5 Mar at 11.00; on 3 Mar the price was 10.00 (a day with no price falls back to the one before)
+        HoldingDto h = holdingService.list(owner, pf, day("2026-03-05"), day("2026-03-04")).get(0);
+
+        assertThat(h.previousPrice()).isEqualByComparingTo("10.00");
+        assertThat(h.previousPriceDate()).isEqualTo(day("2026-03-03"));
+        assertThat(h.dayGain()).isEqualByComparingTo("10.00");   // 10 x (11 - 10)
+    }
+
+    @Test
+    void comparesAnyTwoDates() {
+        HoldingDto h = holdingService.list(owner, pf, day("2026-03-10"), day("2026-03-03")).get(0);
+
+        assertThat(h.price()).isEqualByComparingTo("12.50");
+        assertThat(h.previousPrice()).isEqualByComparingTo("10.00");
+        assertThat(h.dayGain()).isEqualByComparingTo("37.50");   // 15 x (12.50 - 10.00)
+    }
+
+    @Test
+    void hasNoGainWhenThereIsNoPriceOnOrBeforeTheVersusDate() {
+        HoldingDto h = holdingService.list(owner, pf, day("2026-03-05"), day("2026-03-01")).get(0);
+
+        assertThat(h.previousPrice()).isNull();
+        assertThat(h.dayGain()).isNull();
+    }
+
+    @Test
+    void rejectsAVersusDateThatIsNotEarlierThanTheAsOfDate() {
+        assertRejected(() -> holdingService.list(owner, pf, day("2026-03-05"), day("2026-03-05")), 400, "earlier");
+        assertRejected(() -> holdingService.list(owner, pf, day("2026-03-05"), day("2026-03-06")), 400, "earlier");
+    }
+
+    @Test
+    void rejectsAVersusDateWithoutAnAsOfDate() {
+        assertRejected(() -> holdingService.list(owner, pf, null, day("2026-03-05")), 400, "asOfDate");
+    }
+
+    @Test
     void dayGainIsEmptyWithOnlyOnePrice() {
         HoldingDto h = asOf("2026-03-03").get(0);   // the 3rd is the first price
         assertThat(h.price()).isEqualByComparingTo("10.00");

@@ -8,8 +8,10 @@ import org.example.portfoliotracker.securities.PriceRepository;
 import org.example.portfoliotracker.securities.Security;
 import org.example.portfoliotracker.securities.SecurityRepository;
 import org.example.portfoliotracker.trades.TransactionRepository;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -53,6 +55,25 @@ public class HoldingService {
      * </ul>
      */
     public List<HoldingDto> list(String username, long portfolioId, LocalDate asOfDate) {
+        return list(username, portfolioId, asOfDate, null);
+    }
+
+    /**
+     * As {@link #list(String, long, LocalDate)}, and with {@code versusDate} the holdings are compared with that
+     * earlier date: {@code previousPrice} is the latest price on or before it, and {@code dayGain} the change in value
+     * since then (quantity x (price - previousPrice)). Without it the comparison is with the price before the latest.
+     *
+     * @throws ResponseStatusException 400 if {@code versusDate} is given without {@code asOfDate}, or is not before it
+     */
+    public List<HoldingDto> list(String username, long portfolioId, LocalDate asOfDate, LocalDate versusDate) {
+        if (versusDate != null) {
+            if (asOfDate == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "versusDate needs an asOfDate to compare with.");
+            }
+            if (!versusDate.isBefore(asOfDate)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "versusDate must be earlier than asOfDate.");
+            }
+        }
         portfolios.get(username, portfolioId);   // 404 unless it belongs to the user
         List<HoldingRepository.HoldingRow> all = holdings.findUnderPortfolio(portfolioId);   // one recursive query
         List<HoldingRepository.HoldingRow> rows = asOfDate == null ? all : all.stream()
@@ -76,7 +97,8 @@ public class HoldingService {
 
         Map<Long, Price> priceBySecurity = prices.findLatestOnOrBefore(securityIds, asOfDate).stream()
                 .collect(Collectors.toMap(Price::getSecurityId, p -> p));
-        Map<Long, Price> previousBySecurity = prices.findPreviousBefore(securityIds, asOfDate).stream()
+        Map<Long, Price> previousBySecurity = (versusDate == null
+                ? prices.findPreviousBefore(securityIds, asOfDate) : prices.findLatestOnOrBefore(securityIds, versusDate)).stream()
                 .collect(Collectors.toMap(Price::getSecurityId, p -> p));
 
         // book value: the cost of what is still held, by the average cost method over the trades of each portfolio
