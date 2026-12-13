@@ -31,8 +31,10 @@ body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-u
 .date-display { display:flex; align-items:center; justify-content:space-between; gap:8px; width:9rem; box-sizing:border-box; padding:10px 12px;
                 border:1px solid var(--muted); border-radius:8px; background:var(--card); color:inherit; font:inherit; text-align:left; cursor:pointer; white-space:nowrap; }
 .date-display[aria-invalid='true'] { border-color:var(--err); }
-.toolbar .date-native { position:absolute; inset:0; width:100%; min-width:0; height:100%; padding:0; border:0; opacity:0; pointer-events:none; }
+.date-picker .date-native { position:absolute; inset:0; width:100%; min-width:0; height:100%; padding:0; border:0; opacity:0; pointer-events:none; }
 .date-icon { flex:none; color:var(--muted); }
+/* in a form the picker fills its field */
+.form-grid .date-display { width:100%; }
 /* the labels sit above their inputs without taking part in the row's centring, so the buttons line up with the inputs */
 .toolbar .inline { padding-top:1.75rem; }
 .toolbar .date-group { position:relative; }

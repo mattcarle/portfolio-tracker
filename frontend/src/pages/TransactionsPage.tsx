@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { api, type Currency, type Security, type SuggestedPrice, type TransactionItem, type TransactionList, type TransactionType } from '../api';
 import { addWorkingDays, localeDate } from '../dates';
 import { ArrowUpIcon, BinIcon, PencilIcon } from '../components/icons';
+import DatePicker from '../components/DatePicker';
 import SecurityLookupDialog from '../components/SecurityLookupDialog';
 import { ConfirmDialog, FormError } from '../components/ui';
 import { usePortfolios } from '../PortfolioContext';
@@ -691,15 +692,15 @@ export default function TransactionsPage() {
 
             <div className="field">
               <label htmlFor="tx-date">Date</label>
-              <input id="tx-date" type="date" value={date} onChange={(e) => changeDate(e.target.value)} />
+              <DatePicker id="tx-date" value={date} onChange={changeDate} />
             </div>
 
             {tab === 'cash' && amountField}
 
             <div className="field">
               <label htmlFor="tx-settlement">Settlement Date</label>
-              <input id="tx-settlement" type="date" value={settlementDate} min={date}
-                     onChange={(e) => { setSettlementDate(e.target.value); setSettlementTyped(true); }} />
+              <DatePicker id="tx-settlement" value={settlementDate} min={date}
+                          onChange={(value) => { setSettlementDate(value); setSettlementTyped(true); }} />
             </div>
 
             {trade && securityField}
