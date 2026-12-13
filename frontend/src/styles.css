@@ -253,3 +253,23 @@ table.holdings th.sortable button:hover, table.holdings th.sortable button:focus
 @media (max-width:700px) {
   .card { padding:20px 16px; }
 }
+@media (max-width:700px) {
+  /* the two price buttons on the Securities page sit side by side, sharing the width */
+  .button-row { flex-wrap:nowrap; gap:8px; }
+  .button-row .form-submit { min-width:0; flex:1 1 0; padding:8px 6px; font-size:.8rem; line-height:1.25; }
+}
+
+/* the tracked securities as cards on narrow screens, as a table otherwise */
+.tracked-cards { display:none; }
+@media (max-width:700px) {
+  .tracked-table { display:none; }
+  .tracked-cards { display:block; }
+  .tracked-card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin-bottom:12px; }
+  .tracked-card h4 { margin:0; font-size:1.05rem; line-height:1.3; }
+  .tracked-card .tc-sub { margin:2px 0 0; font-size:.85rem; }
+  .tracked-card dl { display:grid; grid-template-columns:1fr 1fr; gap:10px 12px; margin:10px 0 0; }
+  .tracked-card dl > div { min-width:0; }
+  .tracked-card dt { font-size:.75rem; font-style:italic; color:var(--muted); }
+  .tracked-card dd { margin:0; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+  .tracked-card .tc-find { min-width:0; width:auto; margin:12px 0 0 auto; display:block; padding:6px 14px; font-size:.85rem; white-space:nowrap; }
+}

@@ -176,7 +176,40 @@ export default function SecurityLookupPage() {
         {watchlist === null && !watchlistError && <p className="muted">Loading…</p>}
         {watchlist && watchlist.length === 0 && <p className="muted">No tracked securities yet.</p>}
         {watchlist && watchlist.length > 0 && (
-          <div className="table-scroll">
+          <>
+          {/* narrow screens show cards (see the stylesheet) instead of the table */}
+          <div className="tracked-cards">
+            {watchlist.map((s) => (
+              <article className="tracked-card" key={s.id}>
+                <h4>{s.name}</h4>
+                {s.exchange && <p className="tc-sub muted">{s.exchange}</p>}
+                <dl>
+                  <div><dt>Symbol</dt><dd>{s.identifiers.symbol ?? '—'}</dd></div>
+                  <div><dt>ISIN</dt><dd>{s.identifiers.isin ?? '—'}</dd></div>
+                  <div><dt>FT Symbol</dt><dd>{s.identifiers.ftSymbol ?? '—'}</dd></div>
+                  <div><dt>Type</dt><dd>{s.type}</dd></div>
+                  <div>
+                    <dt>Currency</dt>
+                    <dd>{s.currency ?? '—'}{s.priceDivisor === 100 && <span className="muted"> (minor units)</span>}</dd>
+                  </div>
+                  <div>
+                    <dt>Prices</dt>
+                    <dd>
+                      {s.prices.fromDate && s.prices.toDate
+                        ? `${localeDate(s.prices.fromDate)} – ${localeDate(s.prices.toDate)}` : '—'}
+                    </dd>
+                  </div>
+                  <div><dt>Yahoo prices</dt><dd>{s.prices.yahooCount.toLocaleString()}</dd></div>
+                  <div><dt>FT prices</dt><dd>{s.prices.ftCount.toLocaleString()}</dd></div>
+                </dl>
+                <button type="button" className="btn secondary form-submit in-card tc-find"
+                        aria-label={`Find ${s.name} on FT`} onClick={() => setFindingOnFt(s)}>
+                  Find on FT
+                </button>
+              </article>
+            ))}
+          </div>
+          <div className="table-scroll tracked-table">
           <table>
             <thead>
               <tr><th>Name</th><th>Symbol</th><th>ISIN</th><th>FT Symbol</th><th>Type</th><th>Currency</th>
@@ -207,6 +240,7 @@ export default function SecurityLookupPage() {
             </tbody>
           </table>
           </div>
+          </>
         )}
       </Card>
       {dialogs}
