@@ -111,6 +111,9 @@ public class PortfolioTransaction {
 
     public boolean isTrade() { return TYPE_BUY.equals(type) || TYPE_SELL.equals(type); }
 
+    /** One leg of the transfer of a holding between portfolios: a transfer of a security's quantity rather than of cash. */
+    public boolean isHoldingTransfer() { return TYPE_TRANSFER.equals(type) && securityId != null; }
+
     public Long getId() { return id; }
     public Long getPortfolioId() { return portfolioId; }
     public LocalDate getDate() { return date; }

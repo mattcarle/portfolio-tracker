@@ -176,12 +176,14 @@ public class TransactionService {
 
         List<PortfolioTransaction> legs = other == null ? List.of(first) : List.of(first, other);
         for (PortfolioTransaction tx : legs) {
-            if (tx.isTrade()) {
+            if (tx.isTrade() || tx.isHoldingTransfer()) {
                 Security security = securities.findById(tx.getSecurityId())
                         .orElseThrow(() -> bad("The security does not exist."));
                 holdingLedger.apply(tx.getPortfolioId(), security, tx.getDate(), tx.getQuantity().negate());
             }
-            cashLedger.apply(tx.getPortfolioId(), tx.getCurrency().trim(), tx.getDate(), tx.getCashAmount().negate());
+            if (tx.getCashAmount().signum() != 0) {   // a transfer of a holding moves no cash
+                cashLedger.apply(tx.getPortfolioId(), tx.getCurrency().trim(), tx.getDate(), tx.getCashAmount().negate());
+            }
         }
         // the legs point at each other: unlink them before deleting
         for (PortfolioTransaction tx : legs) {

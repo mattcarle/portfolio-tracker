@@ -12,9 +12,10 @@ import java.util.Map;
  * The average cost method for the book value of what is still held. Trades are replayed in order, tracking the
  * quantity held and its total cost: a buy adds quantity x price to the cost, and a sale removes the cost of the
  * units sold at the average cost per unit at that moment (cost / quantity held), whatever price they sold at.
- * What remains is the cost of the units still held.
+ * What remains is the cost of the units still held. A holding transferred between portfolios is a sale in the
+ * portfolio it leaves and a purchase, at the cost per unit it had there, in the portfolio it arrives in.
  */
-final class AverageCost {
+public final class AverageCost {
 
     private AverageCost() {
     }
@@ -31,11 +32,12 @@ final class AverageCost {
      * @param trades every trade of the securities, ordered by security and then in the order they happened
      * @return the cost of the units still held after those trades, for each security that has trades
      */
-    static Map<Long, BigDecimal> bookValues(List<TradeLine> trades) {
+    public static Map<Long, BigDecimal> bookValues(List<TradeLine> trades) {
         Map<Long, Position> positions = new HashMap<>();
         for (TradeLine trade : trades) {
             Position p = positions.computeIfAbsent(trade.securityId(), id -> new Position());
             if (trade.quantity().signum() > 0) {
+                if (trade.price() == null) continue;          // a holding transferred in with no known cost
                 p.quantity = p.quantity.add(trade.quantity());
                 p.cost = p.cost.add(trade.quantity().multiply(trade.price()));
             } else {

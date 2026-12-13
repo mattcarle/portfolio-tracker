@@ -156,6 +156,17 @@ export interface TransferInput {
   reference?: string | null;
 }
 
+/** The transfer of a whole holding of a security (the quantity held on the date) from one portfolio to another. */
+export interface HoldingTransferInput {
+  fromPortfolioId: number;
+  toPortfolioId: number;
+  securityId: number;
+  date: string;
+  settlementDate?: string | null;
+  description?: string | null;
+  reference?: string | null;
+}
+
 export interface CashTransaction {
   transactionId: number;
   portfolioId: number;
@@ -383,6 +394,8 @@ export const api = {
   deleteTransaction: (portfolioId: number, id: number) =>
     request<void>('DELETE', `${API}/portfolios/${portfolioId}/transactions/${id}`),
   createTransfer: (input: TransferInput) => request<unknown>('POST', `${API}/transfers`, { json: input }),
+  createHoldingTransfer: (input: HoldingTransferInput) =>
+    request<unknown>('POST', `${API}/transfers/holding`, { json: input }),
   createDividend: (input: DividendInput) => request<unknown>('POST', `${API}/dividends`, { json: input }),
   createTrade: (input: TradeInput) => request<TradeResult>('POST', `${API}/trades`, { json: input }),
   createCashTransaction: (input: CashInput) => request<CashTransaction>('POST', `${API}/cash`, { json: input }),

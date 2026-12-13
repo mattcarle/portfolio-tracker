@@ -24,13 +24,14 @@ public interface TransactionRepository extends JpaRepository<PortfolioTransactio
     }
 
     /**
-     * The BUY and SELL trades in the given securities, in any of the given portfolios, dated on or before asOf,
+     * The BUY and SELL trades in the given securities (and the transfers of holdings between portfolios, which move a
+     * quantity at its cost), in any of the given portfolios, dated on or before asOf,
      * grouped by portfolio and security and in the order they happened (by date, then by when they were recorded).
      */
     @Query("select new org.example.portfoliotracker.trades.TransactionRepository$PortfolioTradeLine("
             + "t.portfolioId, t.securityId, t.quantity, t.price) from PortfolioTransaction t "
             + "where t.portfolioId in :portfolioIds and t.securityId in :securityIds "
-            + "and t.type in ('BUY', 'SELL') and t.date <= :asOf "
+            + "and t.type in ('BUY', 'SELL', 'TRANSFER') and t.date <= :asOf "
             + "order by t.portfolioId, t.securityId, t.date, t.id")
     List<PortfolioTradeLine> findTradesInPortfolios(@Param("portfolioIds") Collection<Long> portfolioIds,
                                                     @Param("securityIds") Collection<Long> securityIds,
@@ -43,7 +44,7 @@ public interface TransactionRepository extends JpaRepository<PortfolioTransactio
     @Query("select new org.example.portfoliotracker.trades.TransactionRepository$TradeLine("
             + "t.securityId, t.quantity, t.price) from PortfolioTransaction t "
             + "where t.portfolioId = :portfolioId and t.securityId in :securityIds "
-            + "and t.type in ('BUY', 'SELL') and t.date <= :asOf order by t.securityId, t.date, t.id")
+            + "and t.type in ('BUY', 'SELL', 'TRANSFER') and t.date <= :asOf order by t.securityId, t.date, t.id")
     List<TradeLine> findTrades(@Param("portfolioId") Long portfolioId,
                                  @Param("securityIds") Collection<Long> securityIds, @Param("asOf") LocalDate asOf);
 

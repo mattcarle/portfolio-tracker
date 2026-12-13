@@ -34,4 +34,18 @@ public class TransferController {
     public TransferDto create(Authentication auth, @Valid @RequestBody TransferRequest request) {
         return transfers.create(auth.getName(), request);
     }
+
+    @PostMapping("/holding")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Transfer a holding between portfolios",
+            description = "Moves the whole holding of a security from one of your portfolios to another: the quantity the from "
+                    + "portfolio holds on the date leaves it that day and arrives in the to portfolio. A TRANSFER transaction "
+                    + "(negative quantity) is recorded in the from portfolio and one (positive quantity) in the to portfolio; no "
+                    + "cash moves. The units keep their cost: the price on both is the average cost per unit in the from portfolio "
+                    + "on the date. The date may be in the past. Rejected (400) if the from portfolio holds none of the "
+                    + "security on the date, if a later sale would be left short, or if both portfolios are the same. 404 if "
+                    + "either portfolio is not yours. Deleting either transaction deletes both.")
+    public HoldingTransferDto createHolding(Authentication auth, @Valid @RequestBody HoldingTransferRequest request) {
+        return transfers.createHolding(auth.getName(), request);
+    }
 }

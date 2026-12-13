@@ -3,7 +3,9 @@ package org.example.portfoliotracker.trades;
 import org.example.portfoliotracker.DatabaseTestSupport;
 import org.example.portfoliotracker.cash.CashRequest;
 import org.example.portfoliotracker.cash.CashService;
+import org.example.portfoliotracker.holdings.HoldingService;
 import org.example.portfoliotracker.portfolios.Portfolio;
+import org.example.portfoliotracker.securities.Security;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,6 +19,8 @@ class TransferServiceTest extends DatabaseTestSupport {
     @Autowired TransferService transfers;
     @Autowired TransactionService transactionService;
     @Autowired CashService cash;
+    @Autowired TradeService trades;
+    @Autowired HoldingService holdingService;
 
     String owner = "transfer-owner";
     long from;
@@ -124,5 +128,87 @@ class TransferServiceTest extends DatabaseTestSupport {
         assertRejected(() -> transactionService.update(owner, from, result.fromTransactionId(),
                 new TransactionUpdateRequest(day("2026-03-05"), null, null, null, d("-10"), "GBP", null)),
                 400, "cannot be edited");
+    }
+
+    // ---- transfers of a holding
+
+    Security alpha() {
+        return newSecurity("Alpha", "GBP");
+    }
+
+    void trade(Security security, long portfolio, String date, String quantity, String price) {
+        trades.create(owner, new TradeRequest(portfolio, security.getId(), day(date), null, d(quantity), d(price), null, null));
+    }
+
+    HoldingTransferDto transferHolding(Security security, String date) {
+        return transfers.createHolding(owner, new HoldingTransferRequest(from, to, security.getId(), day(date), null, null, "H-REF"));
+    }
+
+    @Test
+    void aHoldingTransferMovesTheWholeHoldingAndItsCost() {
+        Security alpha = alpha();
+        trade(alpha, from, "2026-03-02", "10", "5");   // costs 50 of the 100
+
+        HoldingTransferDto result = transferHolding(alpha, "2026-03-05");
+
+        assertAmount(result.quantity(), "10");
+        assertAmount(result.averageCost(), "5");
+        assertThat(holdings(from)).isEqualTo("[2026-03-02..2026-03-05=10]");
+        assertThat(holdings(to)).isEqualTo("[2026-03-05..null=10]");
+        var arrived = holdingService.list(owner, to, day("2026-03-06")).get(0);
+        assertAmount(arrived.quantity(), "10");
+        assertAmount(arrived.bookValue(), "50");   // the units kept their cost
+        assertAmount(arrived.averagePrice(), "5");
+        TransactionDto in = transactionService.list(owner, to, "GBP").transactions().get(0);
+        assertThat(in.type()).isEqualTo("TRANSFER");
+        assertAmount(in.quantity(), "10");
+        assertAmount(in.amount(), "0");
+        assertThat(in.reference()).isEqualTo("H-REF");
+        TransactionDto out = transactionService.list(owner, from, "GBP").transactions().get(0);
+        assertAmount(out.quantity(), "-10");
+        assertThat(balances(from)).isEqualTo("[50, 50, 100]");   // no cash moved
+    }
+
+    @Test
+    void aHoldingTransferNeedsAHoldingOnTheDate() {
+        Security alpha = alpha();
+        trade(alpha, from, "2026-03-10", "10", "5");
+
+        assertRejected(() -> transferHolding(alpha, "2026-03-05"), 400, "holds no Alpha");
+        assertThat(holdings(to)).isEqualTo("[]");
+    }
+
+    @Test
+    void aHoldingTransferThatWouldLeaveALaterSaleShortIsRejected() {
+        Security alpha = alpha();
+        trade(alpha, from, "2026-03-02", "10", "5");
+        trade(alpha, from, "2026-03-08", "-4", "6");
+
+        assertRejected(() -> transferHolding(alpha, "2026-03-05"), 400, "negative holding");
+        assertThat(holdings(from)).isEqualTo("[2026-03-02..2026-03-08=10, 2026-03-08..null=6]");
+        assertThat(holdings(to)).isEqualTo("[]");
+    }
+
+    @Test
+    void deletingAHoldingTransferPutsTheHoldingBack() {
+        Security alpha = alpha();
+        trade(alpha, from, "2026-03-02", "10", "5");
+        HoldingTransferDto result = transferHolding(alpha, "2026-03-05");
+
+        transactionService.delete(owner, to, result.toTransactionId());
+
+        assertThat(holdings(from)).isEqualTo("[2026-03-02..null=10]");
+        assertThat(holdings(to)).isEqualTo("[]");
+        assertThat(transactionService.list(owner, to, "GBP").transactions()).isEmpty();
+        assertThat(balances(from)).isEqualTo("[50, 100]");
+    }
+
+    @Test
+    void aHoldingCannotBeTransferredToTheSamePortfolio() {
+        Security alpha = alpha();
+        trade(alpha, from, "2026-03-02", "10", "5");
+
+        assertRejected(() -> transfers.createHolding(owner,
+                new HoldingTransferRequest(from, from, alpha.getId(), day("2026-03-05"), null, null, null)), 400, "different portfolio");
     }
 }

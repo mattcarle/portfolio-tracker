@@ -22,6 +22,13 @@ type TradeField = 'quantity' | 'price' | 'amount';
 
 type Tab = 'trade' | 'cash' | 'transfer' | 'dividend';
 
+type TransferKind = 'cash' | 'holding';
+
+const TRANSFER_KINDS: { value: TransferKind; label: string }[] = [
+  { value: 'cash', label: 'Cash Transfer' },
+  { value: 'holding', label: 'Holding Transfer' },
+];
+
 const TABS: { value: Tab; label: string }[] = [
   { value: 'trade', label: 'Trade' },
   { value: 'cash', label: 'Cash' },
@@ -100,6 +107,8 @@ export default function TransactionsPage() {
   const [cashCurrency, setCashCurrency] = useState('');
   /** the portfolio a transfer goes to */
   const [toPortfolioId, setToPortfolioId] = useState('');
+  /** what a transfer moves: cash in a currency, or a whole holding of a security */
+  const [transferKind, setTransferKind] = useState<TransferKind>('cash');
   /** the cash in the chosen currency on the chosen date, for a transfer: null until known */
   const [available, setAvailable] = useState<number | null>(null);
   /** a sale: the quantity held of each security on the chosen date; null until known */
@@ -161,6 +170,8 @@ export default function TransactionsPage() {
   const trade = isTrade(type);
   const dividend = type === 'DIVIDEND';
   const transfer = type === 'TRANSFER';
+  const holdingTransfer = transfer && transferKind === 'holding';
+  const cashTransfer = transfer && !holdingTransfer;
 
   // the cash balances, reloaded when a transaction has been recorded, edited or deleted
   useEffect(() => {
@@ -211,17 +222,19 @@ export default function TransactionsPage() {
       .catch(() => { /* no suggestion: the price is entered by hand */ });
     return () => { stale = true; };
   }, [editing, trade, securityId, date, suggestAgain]);
-  const security = trade || dividend ? securities?.find((s) => String(s.id) === securityId) ?? null : null;
+  const security = trade || dividend || holdingTransfer ? securities?.find((s) => String(s.id) === securityId) ?? null : null;
   // a deposit or withdrawal is in the chosen currency, by default the one being listed
   const depositCurrency = cashCurrency || list?.currency || '';
-  const currency = trade || dividend ? security?.currency ?? '' : depositCurrency;
+  const currency = trade || dividend || holdingTransfer ? security?.currency ?? '' : depositCurrency;
   const minorUnits = currencies.find((c) => c.code === currency)?.minorUnits ?? 2;
 
   // a sale: what is held of each security on the date, reloaded when the type or the date changes
   const selling = type === 'SELL';
+  /** the form chooses from what is held on the date: a sale or the transfer of a holding */
+  const needsHeld = selling || holdingTransfer;
   useEffect(() => {
     setHeld(null);
-    if (portfolioId === null || !selling || !date) return;
+    if (portfolioId === null || !needsHeld || !date) return;
     let stale = false;
     api.listHoldings(portfolioId, date)
       .then((rows) => {
@@ -232,7 +245,7 @@ export default function TransactionsPage() {
       })
       .catch(() => setHeld(new Map()));
     return () => { stale = true; };
-  }, [portfolioId, selling, date, reload]);
+  }, [portfolioId, needsHeld, date, reload]);
 
   /** The quantity of a security that could be sold: what is held, without the transaction being edited. */
   function heldOf(id: number): number {
@@ -242,20 +255,20 @@ export default function TransactionsPage() {
   }
   const availableQuantity = heldOf(Number(securityId));
   /** the securities that can be sold on the date (null until known, or when not selling) */
-  const sellable = selling && held !== null ? (securities ?? []).filter((s) => heldOf(s.id) > 0) : null;
+  const sellable = needsHeld && held !== null ? (securities ?? []).filter((s) => heldOf(s.id) > 0) : null;
 
   // a security that is no longer held on the date is no longer chosen
   useEffect(() => {
-    if (!selling || held === null || editing || !securityId || heldOf(Number(securityId)) > 0) return;
+    if (!needsHeld || held === null || editing || !securityId || heldOf(Number(securityId)) > 0) return;
     setSecurityId('');
     setPriceTyped(false);
     setPrice('');
-  }, [selling, held, securityId, editing, date]);
+  }, [needsHeld, held, securityId, editing, date]);
 
   // a transfer or withdrawal: the cash this portfolio has in the chosen currency on the chosen date
   useEffect(() => {
     setAvailable(null);
-    if (portfolioId === null || !(transfer || type === 'WITHDRAWAL') || !depositCurrency || !date) return;
+    if (portfolioId === null || !(cashTransfer || type === 'WITHDRAWAL') || !depositCurrency || !date) return;
     let stale = false;
     api.getCashBalances(portfolioId, date)
       .then((c) => {
@@ -267,7 +280,7 @@ export default function TransactionsPage() {
       })
       .catch(() => { /* the balance is only a hint */ });
     return () => { stale = true; };
-  }, [portfolioId, transfer, type, depositCurrency, date, reload, editing]);
+  }, [portfolioId, cashTransfer, type, depositCurrency, date, reload, editing]);
 
   // Quantity, price and amount of a trade: given two of them, the third is worked out. The two the user edited last
   // are the givens; a suggested price counts as one while the user has edited at most one other field.
@@ -308,6 +321,7 @@ export default function TransactionsPage() {
       return null;
     }
     if (transfer && !toPortfolioId) return 'Choose the portfolio to transfer to.';
+    if (holdingTransfer) return security && heldOf(security.id) > 0 ? null : 'Choose the holding to transfer.';
     if (dividend) {
       if (!security) return 'Choose a security.';
       if (!security.currency) return 'This security has no currency, so a dividend cannot be paid in cash.';
@@ -340,6 +354,7 @@ export default function TransactionsPage() {
 
   function chooseTab(next: Tab) {
     setTab(next);
+    setTransferKind('cash');
     setType(next === 'cash' ? 'DEPOSIT' : next === 'dividend' ? 'DIVIDEND' : next === 'transfer' ? 'TRANSFER' : 'BUY');   // the first type of the tab
     setError(null);
     setNotice(null);
@@ -428,6 +443,15 @@ export default function TransactionsPage() {
           description: null,
           reference: reference.trim() || null,
         });
+      } else if (holdingTransfer) {
+        await api.createHoldingTransfer({
+          fromPortfolioId: portfolioId,
+          toPortfolioId: Number(toPortfolioId),
+          securityId: security!.id,
+          date,
+          settlementDate: settlementDate || null,
+          reference: reference.trim() || null,
+        });
       } else if (transfer) {
         await api.createTransfer({
           fromPortfolioId: portfolioId,
@@ -458,7 +482,7 @@ export default function TransactionsPage() {
           ...(type === 'INTEREST' ? { type } : {}),
         });
       }
-      setNotice(`${typeLabel(type)} recorded.`);
+      setNotice(holdingTransfer ? 'Holding transfer recorded.' : `${typeLabel(type)} recorded.`);
       clearForm();
       setListCurrency(currency);   // show the currency just used
       setReload((n) => n + 1);
@@ -560,6 +584,25 @@ export default function TransactionsPage() {
     </div>
   );
 
+  /** The holding to transfer: a security held in this portfolio on the date, with the quantity held. */
+  const holdingField = (
+    <div className="field">
+      <label htmlFor="tx-holding">Holding</label>
+      <select id="tx-holding" value={securityId} disabled={sellable !== null && sellable.length === 0}
+              onChange={(e) => setSecurityId(e.target.value)}>
+        <option value="" disabled hidden>
+          {sellable === null ? 'Loading…' : sellable.length === 0 ? 'No Holdings' : 'Choose a holding…'}
+        </option>
+        {(sellable ?? []).map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.name} — {heldOf(s.id).toLocaleString(undefined, { maximumFractionDigits: 6 })}
+          </option>
+        ))}
+      </select>
+      <p className="muted">The whole holding held on the date is transferred.</p>
+    </div>
+  );
+
   const currencyField = (
     <div className="field">
       <label htmlFor="tx-currency">Currency</label>
@@ -585,7 +628,7 @@ export default function TransactionsPage() {
           {cashBalance > 0 && allLink(() => editTradeField('amount', cashBalance.toFixed(minorUnits)))}
         </p>
       )}
-      {(transfer || type === 'WITHDRAWAL') && depositCurrency && date && available !== null && (
+      {(cashTransfer || type === 'WITHDRAWAL') && depositCurrency && date && available !== null && (
         <p className={AMOUNT_RE.test(amountText.trim()) && Number(amountText) > available ? 'muted loss' : 'muted'}>
           Available: {fixed(available, minorUnits)} {depositCurrency}
           {available > 0 && allLink(() => setAmountText(available.toFixed(minorUnits)))}
@@ -628,14 +671,21 @@ export default function TransactionsPage() {
           <div className="form-grid">
             <div className="field">
               <label htmlFor="tx-type">Transaction Type</label>
-              <select id="tx-type" value={type} disabled={dividend || transfer} onChange={(e) => { setType(e.target.value as TransactionType); setError(null); }}>
-                {TYPES.filter((t) => tabOf(t.value) === tab)
-                  .map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-              </select>
+              {tab === 'transfer' ? (
+                <select id="tx-type" value={transferKind} disabled={editing !== null}
+                        onChange={(e) => { setTransferKind(e.target.value as TransferKind); setError(null); }}>
+                  {TRANSFER_KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
+                </select>
+              ) : (
+                <select id="tx-type" value={type} disabled={dividend} onChange={(e) => { setType(e.target.value as TransactionType); setError(null); }}>
+                  {TYPES.filter((t) => tabOf(t.value) === tab)
+                    .map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                </select>
+              )}
             </div>
 
             {tab === 'cash' && currencyField}
-            {tab === 'transfer' && <>{toPortfolioField}{currencyField}</>}
+            {tab === 'transfer' && <>{toPortfolioField}{holdingTransfer ? holdingField : currencyField}</>}
 
             {dividend && securityField}
 
@@ -683,7 +733,7 @@ export default function TransactionsPage() {
             )}
 
             {trade && <>{amountField}{currencyField}</>}
-            {(dividend || tab === 'transfer') && amountField}
+            {(dividend || cashTransfer) && amountField}
 
             <div className="field">
               <label htmlFor="tx-reference">Reference (optional)</label>

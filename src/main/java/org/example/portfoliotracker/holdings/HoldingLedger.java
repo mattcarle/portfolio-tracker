@@ -97,6 +97,12 @@ public class HoldingLedger {
         return onDate;
     }
 
+    /** The quantity of a security held in a portfolio on a date (zero if none). */
+    @Transactional(readOnly = true)
+    public BigDecimal quantityHeld(long portfolioId, long securityId, LocalDate date) {
+        return quantityOn(holdings.findByPortfolioIdAndSecurity_IdOrderByFromDateAscIdAsc(portfolioId, securityId), date);
+    }
+
     /** The quantity held on a date under the existing rows. */
     private static BigDecimal quantityOn(List<Holding> rows, LocalDate date) {
         for (Holding h : rows) {
