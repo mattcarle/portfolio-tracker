@@ -19,6 +19,14 @@ public interface CashBalanceRepository extends JpaRepository<CashBalance, Long> 
     List<CashBalance> findByPortfolioIdAndCurrencyAndAsOfDateGreaterThanEqualOrderByAsOfDateAsc(
             Long portfolioId, String currency, LocalDate date);
 
+    /** The currencies that any portfolio has held cash in. */
+    @Query("select distinct b.currency from CashBalance b")
+    List<String> findCurrencies();
+
+    /** The earliest date any portfolio has a balance in the currency; null if none has. */
+    @Query("select min(b.asOfDate) from CashBalance b where b.currency = :currency")
+    LocalDate findEarliestDate(@Param("currency") String currency);
+
     /** A balance row together with the portfolio it belongs to. */
     interface BalanceRow {
         Long getPortfolioId();

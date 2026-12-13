@@ -22,6 +22,14 @@ public interface HoldingRepository extends JpaRepository<Holding, Long> {
 
     List<Holding> findByPortfolioIdOrderBySecurityNameAscFromDateAsc(Long portfolioId);
 
+    /** The currencies of the securities that have ever been held. */
+    @Query("select distinct h.security.currency from Holding h where h.security.currency is not null")
+    List<String> findHeldCurrencies();
+
+    /** The earliest date any portfolio started holding a security in the currency; null if there is none. */
+    @Query("select min(h.fromDate) from Holding h where h.security.currency = :currency")
+    LocalDate findEarliestFromDateInCurrency(@Param("currency") String currency);
+
     /** A holding row together with the portfolio it belongs to. */
     interface HoldingRow {
         Long getId();

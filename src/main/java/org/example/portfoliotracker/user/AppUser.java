@@ -8,6 +8,8 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.OffsetDateTime;
 
@@ -40,6 +42,11 @@ public class AppUser {
     @Column(name = "is_active", nullable = false)
     private boolean active;
 
+    /** The currency totals across currencies are shown in (ISO 4217 code). */
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "reference_currency", nullable = false, length = 3)
+    private String referenceCurrency = "GBP";
+
     @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
     private OffsetDateTime createdAt;
 
@@ -70,4 +77,7 @@ public class AppUser {
 
     public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
     public void setActive(boolean active) { this.active = active; }
+
+    public String getReferenceCurrency() { return referenceCurrency == null ? "GBP" : referenceCurrency.trim(); }
+    public void setReferenceCurrency(String referenceCurrency) { this.referenceCurrency = referenceCurrency; }
 }

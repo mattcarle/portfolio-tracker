@@ -19,9 +19,11 @@ import java.util.List;
 public class HoldingController {
 
     private final HoldingService holdings;
+    private final HoldingTotalsService totals;
 
-    public HoldingController(HoldingService holdings) {
+    public HoldingController(HoldingService holdings, HoldingTotalsService totals) {
         this.holdings = holdings;
+        this.totals = totals;
     }
 
     @GetMapping
@@ -44,5 +46,24 @@ public class HoldingController {
                                  @RequestParam(required = false)
                                  @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate versusDate) {
         return holdings.list(auth.getName(), portfolioId, asOfDate, versusDate);
+    }
+
+    @GetMapping("/totals")
+    @Operation(summary = "Total the holdings of a portfolio in one currency",
+            description = "The holdings of one of the current user's portfolios and of all its sub-portfolios, valued on asOfDate, added up per "
+                    + "currency and then across currencies in a reference currency (referenceCurrency, else the user's own, GBP until changed; "
+                    + "see /api/settings/reference-currency). Each currency is converted at the latest exchange rate on or before asOfDate "
+                    + "(see /api/fx), so the totals are what the holdings are worth in the reference currency that day. marketValue and bookValue "
+                    + "add in the cash balances if includeCash is true. gain is market value less book value and dayGain the change since "
+                    + "versusDate (earlier than asOfDate; else the previous price), each with the base it is a gain on, so gain / gainBase is a "
+                    + "percentage; both are of the holdings that have what they need. A currency with no stored rate is listed in missingRates "
+                    + "and left out of the total, and complete is false if anything is left out. 400 without asOfDate; 404 if the portfolio is not yours.")
+    public HoldingTotalsDto totals(Authentication auth, @PathVariable long portfolioId,
+                                   @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate asOfDate,
+                                   @RequestParam(required = false)
+                                   @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate versusDate,
+                                   @RequestParam(required = false) String referenceCurrency,
+                                   @RequestParam(defaultValue = "false") boolean includeCash) {
+        return totals.totals(auth.getName(), portfolioId, asOfDate, versusDate, referenceCurrency, includeCash);
     }
 }

@@ -149,3 +149,9 @@ databaseChangeLog:
       changes:
         - sqlFile:
             path: db/changelog/017-price-as-of.sql
+  - changeSet:
+      id: 018-fx-rate
+      author: portfolio-tracker
+      changes:
+        - sqlFile:
+            path: db/changelog/018-fx-rate.sql

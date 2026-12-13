@@ -101,11 +101,30 @@ public class YahooFinanceClient implements PriceSource {
         } catch (HttpClientErrorException.NotFound e) {
             return new ClosingPrices(null, List.of());   // Yahoo answers 404 for a symbol it does not know
         }
-        return parseClosingPrices(root, from, to);
+        return parseClosingPrices(root, from, to, isCurrencyPair(symbol));
+    }
+
+    /** Yahoo's symbols for currency pairs end in "=X", e.g. GBPUSD=X. */
+    static boolean isCurrencyPair(String symbol) {
+        return symbol != null && symbol.endsWith("=X");
+    }
+
+    /**
+     * Yahoo sends single-precision values (278.8500061035156). Prices are rounded to the precision Yahoo displays; a
+     * currency rate is rounded to 7 significant digits instead, as the display precision of a pair like JPYGBP (0.0053)
+     * would throw away most of it.
+     */
+    private static BigDecimal rounded(double value, int decimals, boolean currencyPair) {
+        BigDecimal v = BigDecimal.valueOf(value);
+        return currencyPair ? v.round(new java.math.MathContext(7, RoundingMode.HALF_UP)) : v.setScale(decimals, RoundingMode.HALF_UP);
     }
 
     /** Reads Yahoo's chart response. Package-private for tests. */
     static ClosingPrices parseClosingPrices(JsonNode root, LocalDate from, LocalDate to) {
+        return parseClosingPrices(root, from, to, false);
+    }
+
+    static ClosingPrices parseClosingPrices(JsonNode root, LocalDate from, LocalDate to, boolean currencyPair) {
         JsonNode result = root == null ? null : root.path("chart").path("result").path(0);
         if (result == null || result.isMissingNode() || result.isNull()) {
             return new ClosingPrices(null, List.of());
@@ -133,12 +152,11 @@ public class YahooFinanceClient implements PriceSource {
                 // quotes the price of the latest trade: use that for a bar on the day of the latest trade
                 JsonNode quoted = meta.path("regularMarketPrice");
                 if (quoted.isNumber() && date.equals(latestTradeDate) && i == timestamps.size() - 1) {
-                    byDate.put(date, BigDecimal.valueOf(quoted.asDouble()).setScale(decimals, RoundingMode.HALF_UP));
+                    byDate.put(date, rounded(quoted.asDouble(), decimals, currencyPair));
                 }
                 continue;                                                 // no trading data for that bar
             }
-            // Yahoo sends single-precision values (278.8500061035156); round to its display precision
-            byDate.put(date, BigDecimal.valueOf(close.asDouble()).setScale(decimals, RoundingMode.HALF_UP));
+            byDate.put(date, rounded(close.asDouble(), decimals, currencyPair));
         }
         List<DailyClose> out = new ArrayList<>();
         byDate.forEach((date, close) -> out.add(new DailyClose(date, close,
