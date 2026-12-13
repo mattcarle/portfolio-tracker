@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { api, type Currency, type Holding } from '../api';
 import { localeDate } from '../dates';
@@ -47,6 +47,31 @@ function previousWorkingDay(date: string): string {
   }
 }
 
+/** The working day (Monday to Friday) after the given date (yyyy-mm-dd). */
+function nextWorkingDay(date: string): string {
+  let d = addDays(date, 1);
+  for (;;) {
+    const [y, m, day] = d.split('-').map(Number);
+    const weekday = new Date(y, m - 1, day).getDay();
+    if (weekday !== 0 && weekday !== 6) return d;
+    d = addDays(d, 1);
+  }
+}
+
+/** The number of working days from one date (yyyy-mm-dd) to a later one: Fri 4 Dec to Mon 7 Dec is 1. */
+function workingDaysBetween(from: string, to: string): number {
+  let count = 0;
+  for (let d = from; d < to; d = nextWorkingDay(d)) count++;
+  return count;
+}
+
+/** The date the given number of working days before a date (yyyy-mm-dd). */
+function minusWorkingDays(date: string, days: number): string {
+  let d = date;
+  for (let i = 0; i < days; i++) d = previousWorkingDay(d);
+  return d;
+}
+
 /** The date (yyyy-mm-dd) a number of days before or after the given one. */
 function addDays(date: string, days: number): string {
   const [y, m, d] = date.split('-').map(Number);
@@ -78,6 +103,39 @@ function useMediaQuery(query: string): boolean {
 
 /** Below this width the holdings are shown as cards rather than as a table. */
 const MOBILE_QUERY = '(max-width: 700px)';
+
+/** A date as shown in the date pickers: the day of the week and a two-digit year, e.g. "Fri 04/12/26". */
+function pickerDate(iso: string): string {
+  if (!iso) return 'Select date';
+  const [y, m, d] = iso.split('-').map(Number);
+  const weekday = new Date(y, m - 1, d).toLocaleDateString('en-GB', { weekday: 'short' });
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${weekday} ${two(d)}/${two(m)}/${two(y % 100)}`;
+}
+
+/**
+ * A date picker that shows the date in its own short format (a native date input cannot be formatted). The browser's
+ * date input does the picking, hidden behind the button; it is also what keeps the date within `max`.
+ */
+function DatePicker({ id, value, max, onChange, invalid, describedBy }: {
+  id: string; value: string; max?: string; onChange: (value: string) => void; invalid?: boolean; describedBy?: string;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <div className="date-picker">
+      <button type="button" id={id} className="date-display" aria-invalid={invalid ? true : undefined}
+              aria-describedby={describedBy} onClick={() => input.current?.showPicker()}>
+        <span>{pickerDate(value)}</span>
+        <svg className="date-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+             strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" />
+        </svg>
+      </button>
+      <input ref={input} type="date" className="date-native" tabIndex={-1} aria-hidden="true" value={value} max={max}
+             onChange={(e) => onChange(e.target.value)} />
+    </div>
+  );
+}
 
 function Chevron({ direction }: { direction: 'left' | 'right' }) {
   return (
@@ -540,6 +598,18 @@ export default function HoldingsPage() {
     }
   }, [asOf, versusDate]);
 
+  /**
+   * Moves the As Of date, and the versus date with it so that the number of working days between them stays the same:
+   * the working days between the two dates are counted, and the versus date is that many working days before the new As Of date.
+   */
+  function moveAsOf(newAsOf: string) {
+    if (asOf && versusDate && versusDate < asOf) {
+      setVersusDate(minusWorkingDays(newAsOf, workingDaysBetween(versusDate, asOf)));
+      setVersusError(null);
+    }
+    setAsOf(newAsOf);
+  }
+
   function onVersusChange(value: string) {
     if (value && asOf && value >= asOf) {
       setVersusError('The versus date must be earlier than the As Of date.');
@@ -635,26 +705,26 @@ export default function HoldingsPage() {
             <div className="inline">
               <div className="date-group">
                 <label htmlFor="as-of">As of</label>
-                <input id="as-of" type="date" value={asOf} max={today()}
-                       onChange={(e) => { if (e.target.value <= today()) setAsOf(e.target.value); }} />
+                <DatePicker id="as-of" value={asOf} max={today()}
+                            onChange={(value) => { if (value <= today()) setAsOf(value); }} />
               </div>
               <span className="vs" aria-hidden="true">vs.</span>
               <div className="date-group">
                 <label htmlFor="versus" className="sr-only">Versus</label>
-                <input id="versus" type="date" value={versusDate} max={asOf ? addDays(asOf, -1) : undefined}
-                       aria-invalid={versusError ? true : undefined} aria-describedby={versusError ? 'versus-error' : undefined}
-                       onChange={(e) => onVersusChange(e.target.value)} />
+                <DatePicker id="versus" value={versusDate} max={asOf ? addDays(asOf, -1) : undefined}
+                            invalid={!!versusError} describedBy={versusError ? 'versus-error' : undefined}
+                            onChange={onVersusChange} />
               </div>
               <button type="button" className="btn secondary" disabled={asOf === latestWorkingDay(today())}
-                      title="The latest working day" onClick={() => setAsOf(latestWorkingDay(today()))}>
+                      title="The latest working day" onClick={() => moveAsOf(latestWorkingDay(today()))}>
                 Current
               </button>
-              <button type="button" className="icon-btn" title="Previous Day" aria-label="Previous Day"
-                      disabled={!asOf} onClick={() => setAsOf(addDays(asOf, -1))}>
+              <button type="button" className="icon-btn" title="Previous Working Day" aria-label="Previous Working Day"
+                      disabled={!asOf} onClick={() => moveAsOf(previousWorkingDay(asOf))}>
                 <Chevron direction="left" />
               </button>
-              <button type="button" className="icon-btn" title="Next Day" aria-label="Next Day"
-                      disabled={!asOf || asOf >= today()} onClick={() => setAsOf(addDays(asOf, 1))}>
+              <button type="button" className="icon-btn" title="Next Working Day" aria-label="Next Working Day"
+                      disabled={!asOf || nextWorkingDay(asOf) > today()} onClick={() => moveAsOf(nextWorkingDay(asOf))}>
                 <Chevron direction="right" />
               </button>
               <div className="range-buttons" role="group" aria-label="Compare with">

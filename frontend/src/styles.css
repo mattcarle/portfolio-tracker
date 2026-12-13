@@ -26,7 +26,13 @@ body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-u
 .toolbar label { margin:0 0 4px; }
 .toolbar select, .toolbar input { width:auto; min-width:12rem; }
 .toolbar .inline { display:flex; align-items:center; gap:12px; }
-.toolbar #as-of, .toolbar #versus { min-width:0; width:9.5rem; }
+/* the date pickers: a button showing the date in a short format, over the browser's own date input */
+.date-picker { position:relative; }
+.date-display { display:flex; align-items:center; justify-content:space-between; gap:8px; width:9rem; box-sizing:border-box; padding:10px 12px;
+                border:1px solid var(--muted); border-radius:8px; background:var(--card); color:inherit; font:inherit; text-align:left; cursor:pointer; white-space:nowrap; }
+.date-display[aria-invalid='true'] { border-color:var(--err); }
+.toolbar .date-native { position:absolute; inset:0; width:100%; min-width:0; height:100%; padding:0; border:0; opacity:0; pointer-events:none; }
+.date-icon { flex:none; color:var(--muted); }
 /* the labels sit above their inputs without taking part in the row's centring, so the buttons line up with the inputs */
 .toolbar .inline { padding-top:1.75rem; }
 .toolbar .date-group { position:relative; }
@@ -215,7 +221,8 @@ table.holdings th.sortable button:hover, table.holdings th.sortable button:focus
   /* first row: the two dates and the refresh icon at the right; second row: Current, the day arrows and the ranges at the right */
   .toolbar .inline > :not(.date-group):not(.vs):not(.toolbar-right) { order:2; }
   .toolbar .inline { gap:6px; }
-  .toolbar #as-of, .toolbar #versus { width:7.5rem; padding:8px 6px; font-size:.9rem; }
+  .toolbar .date-display { width:7.5rem; padding:8px 6px; font-size:.9rem; }
+  .toolbar .date-icon { display:none; }
   .toolbar .inline .btn { padding-left:10px; padding-right:10px; font-size:.85rem; }
   .toolbar .inline .icon-btn { flex:none; }
   .toolbar .range-btn { padding-left:6px; padding-right:6px; font-size:.75rem; }
