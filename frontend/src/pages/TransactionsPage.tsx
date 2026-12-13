@@ -472,6 +472,29 @@ export default function TransactionsPage() {
   const listDigits = currencies.find((c) => c.code === list?.currency)?.minorUnits ?? 2;
   const ready = portfolios !== null && securities !== null;
 
+  const quantityText = (t: TransactionItem) =>
+    t.quantity === null ? '' : Math.abs(t.quantity).toLocaleString(undefined, { maximumFractionDigits: 6 });
+  const priceText = (t: TransactionItem) =>
+    t.price === null ? '' : t.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 });
+
+  /** The edit and delete buttons of a transaction, in the table and on the cards. */
+  const rowActions = (t: TransactionItem) => (
+    <span className="tree-actions">
+      {/* a transfer cannot be edited, only deleted (which removes both of its legs) */}
+      {t.type !== 'TRANSFER' && (
+        <button type="button" className="icon-btn" onClick={() => startEdit(t)}
+                title="Edit transaction" aria-label={`Edit the ${typeLabel(t.type)} of ${localeDate(t.date)}`}>
+          <PencilIcon />
+        </button>
+      )}
+      <button type="button" className="icon-btn danger"
+              onClick={() => { setActionError(null); setConfirmDelete(t); }}
+              title="Delete transaction" aria-label={`Delete the ${typeLabel(t.type)} of ${localeDate(t.date)}`}>
+        <BinIcon />
+      </button>
+    </span>
+  );
+
   // When a transaction is being edited, its own effect on cash is taken out of the balances, so that "available" is
   // what there would be without it (a withdrawal of 200 from 500 leaves 300; editing it shows 500 again).
   const ownEffect = editing !== null && editing.currency.trim() === currency ? editing.amount : 0;
@@ -702,7 +725,32 @@ export default function TransactionsPage() {
           {list && list.transactions.length === 0 && <p className="muted">No Transactions</p>}
           {list && list.transactions.length > 0 && (
             <>
-              <div className="table-scroll">
+              {/* narrow screens show cards (see the stylesheet) instead of the table */}
+              <div className="tx-cards">
+                {list.transactions.map((t) => (
+                  <article className="tx-card" key={t.id}>
+                    <div className="tx-head">
+                      <strong>{typeLabel(t.type)}</strong>
+                      <span className="muted">{localeDate(t.date)}</span>
+                    </div>
+                    {t.securityName && <p className="tx-security">{t.securityName}</p>}
+                    <dl className="tx-grid">
+                      {t.quantity !== null && <div><dt>Quantity</dt><dd>{quantityText(t)}</dd></div>}
+                      {t.price !== null && <div><dt>Price</dt><dd>{priceText(t)}</dd></div>}
+                      <div><dt>Amount</dt><dd>{fixed(t.amount, listDigits, true)}</dd></div>
+                      <div><dt>Balance</dt><dd>{fixed(t.runningBalance, listDigits)}</dd></div>
+                    </dl>
+                    <div className="tx-foot">
+                      <div className="tx-meta muted">
+                        {t.settlementDate && <div>Settles {localeDate(t.settlementDate)}</div>}
+                        {t.reference && <div>Ref: {t.reference}</div>}
+                      </div>
+                      {rowActions(t)}
+                    </div>
+                  </article>
+                ))}
+              </div>
+              <div className="table-scroll tx-table">
                 <table className="holdings">
                   <thead>
                     <tr>
@@ -725,31 +773,12 @@ export default function TransactionsPage() {
                         <td className="nowrap">{localeDate(t.date)}</td>
                         <td className="nowrap">{t.settlementDate ? localeDate(t.settlementDate) : ''}</td>
                         <td>{t.securityName ?? ''}</td>
-                        <td className="num">
-                          {t.quantity === null ? '' : Math.abs(t.quantity).toLocaleString(undefined, { maximumFractionDigits: 6 })}
-                        </td>
-                        <td className="num">
-                          {t.price === null ? '' : t.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 })}
-                        </td>
+                        <td className="num">{quantityText(t)}</td>
+                        <td className="num">{priceText(t)}</td>
                         <td className="num nowrap">{fixed(t.amount, listDigits, true)}</td>
                         <td>{t.reference ?? ''}</td>
                         <td className="num nowrap">{fixed(t.runningBalance, listDigits)}</td>
-                        <td>
-                          <span className="tree-actions">
-                            {/* a transfer cannot be edited, only deleted (which removes both of its legs) */}
-                            {t.type !== 'TRANSFER' && (
-                              <button type="button" className="icon-btn" onClick={() => startEdit(t)}
-                                      title="Edit transaction" aria-label={`Edit the ${typeLabel(t.type)} of ${localeDate(t.date)}`}>
-                                <PencilIcon />
-                              </button>
-                            )}
-                            <button type="button" className="icon-btn danger"
-                                    onClick={() => { setActionError(null); setConfirmDelete(t); }}
-                                    title="Delete transaction" aria-label={`Delete the ${typeLabel(t.type)} of ${localeDate(t.date)}`}>
-                              <BinIcon />
-                            </button>
-                          </span>
-                        </td>
+                        <td>{rowActions(t)}</td>
                       </tr>
                     ))}
                   </tbody>
