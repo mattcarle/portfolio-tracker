@@ -226,6 +226,19 @@ function money(text: string, code: string): ReactNode {
   return `${sign}${symbol}${text.slice(sign.length)}`;
 }
 
+/**
+ * What one unit of the reference currency buys in another, e.g. "£1 = $1.321" or "£1 = 1.85 CAD" (null when the
+ * currency is the reference currency itself or has no rate). {@code rate} is the value of one unit of the currency
+ * in the reference currency.
+ */
+function exchangeRateText(code: string, reference: string, rate: number | null): string | null {
+  if (code === reference || rate === null || rate <= 0) return null;
+  const amount = (1 / rate).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+  const from = CURRENCY_SYMBOLS[reference] !== undefined ? `${CURRENCY_SYMBOLS[reference]}1` : `1 ${reference}`;
+  const to = CURRENCY_SYMBOLS[code] !== undefined ? `${CURRENCY_SYMBOLS[code]}${amount}` : `${amount} ${code}`;
+  return `${from} = ${to}`;
+}
+
 /** The name of a price source as shown to the user. */
 /** The tooltip of a price: where it came from and, if the source said, the time it is as of. */
 function priceTitle(r: Row): string | undefined {
@@ -349,20 +362,21 @@ function grandNote(totals: HoldingTotals): string | null {
 }
 
 /** Mobile: the grand total as a card like a currency's Total card. */
-function GrandTotalCards({ totals, digits, gainLabel }: { totals: HoldingTotals; digits: number; gainLabel: string }) {
+function GrandTotalCards({ totals, digits, gainLabel, showCash }: { totals: HoldingTotals; digits: number; gainLabel: string; showCash: boolean }) {
   const code = totals.referenceCurrency;
   const { marketValue, bookValue, total, day } = grandAmounts(totals);
   const note = grandNote(totals);
   return (
     <section className="holding-cards" aria-label="Grand total">
-      <article className="holding-card hc-total hc-grand">
+      <article className={`holding-card hc-total hc-grand${showCash ? ' hc-withcash' : ''}`}>
         <h4>Grand Total in {code}</h4>
         <div className="hc-body">
           <dl className="hc-left">
+            {showCash && <div className="hc-item"><dt>Cash</dt><dd>{money(plain(totals.total.cash, digits), code)}</dd></div>}
             <div className="hc-item"><dt>Book Value</dt><dd>{money(plain(bookValue, digits), code)}</dd></div>
           </dl>
           <dl className="hc-right">
-            <div className="hc-item hc-mkt"><dt>Mkt Value</dt><dd className="hc-big">{money(plain(marketValue, digits), code)}</dd></div>
+            <div className="hc-item hc-mkt"><dt>{showCash ? 'Mkt Value (incl. cash)' : 'Mkt Value'}</dt><dd className="hc-big">{money(plain(marketValue, digits), code)}</dd></div>
             <CardGain label={gainLabel} gain={day} digits={digits} code={code} />
             <CardGain label="Total Δ" gain={total} digits={digits} code={code} />
           </dl>
@@ -374,14 +388,15 @@ function GrandTotalCards({ totals, digits, gainLabel }: { totals: HoldingTotals;
 }
 
 /** Desktop: the grand total as a section of the holdings table, in the same columns as a currency's Total row. */
-function GrandTotalSection({ totals, digits, gainLabel }: { totals: HoldingTotals; digits: number; gainLabel: string }) {
+function GrandTotalSection({ totals, digits, gainLabel, showCash }: { totals: HoldingTotals; digits: number; gainLabel: string; showCash: boolean }) {
   const code = totals.referenceCurrency;
+  const cash = totals.total.cash;
   const { marketValue, bookValue, total, day } = grandAmounts(totals);
   const note = grandNote(totals);
   return (
     <tbody className="currency-section" aria-label="Grand total">
       <tr className="section-title">
-        <th colSpan={COLUMNS}><h3>Grand Total</h3></th>
+        <th colSpan={COLUMNS}><h3>Grand Total in {code}</h3></th>
       </tr>
       <tr className="section-head">
         <th>Name</th><th>Portfolio</th><th className="num">Quantity</th><th className="num">Price</th>
@@ -389,6 +404,29 @@ function GrandTotalSection({ totals, digits, gainLabel }: { totals: HoldingTotal
         <th className="num">{`Δ ${code}`}</th><th className="num">Δ %</th>
         <th className="num">{`${gainLabel} ${code}`}</th><th className="num">{`${gainLabel} %`}</th>
       </tr>
+      {showCash && (
+        <>
+          <tr>
+            <td>Investments</td>
+            <td /><td /><td />
+            <td className="num">{plain(marketValue - cash, digits)}</td>
+            <td />
+            <td className="num">{plain(bookValue - cash, digits)}</td>
+            <GainCell gain={{ amount: total.amount, base: total.base === null ? null : total.base - cash }} digits={digits} />
+            <GainPctCell gain={{ amount: total.amount, base: total.base === null ? null : total.base - cash }} />
+            <GainCell gain={day} digits={digits} />
+            <GainPctCell gain={day} />
+          </tr>
+          <tr>
+            <td>Cash</td>
+            <td /><td /><td />
+            <td className="num">{plain(cash, digits)}</td>
+            <td />
+            <td className="num">{plain(cash, digits)}</td>
+            <td /><td /><td /><td />
+          </tr>
+        </>
+      )}
       <tr className="total">
         <th scope="row">Total</th>
         <td /><td /><td />
@@ -603,7 +641,7 @@ export default function HoldingsPage() {
   const [versusDate, setVersusDate] = useState(() => previousWorkingDay(latestWorkingDay(today())));
   const [versusError, setVersusError] = useState<string | null>(null);
   const [holdings, setHoldings] = useState<Holding[] | null>(null);
-  const [showCash, setShowCash] = useState(false);
+  const [showCash, setShowCash] = useState(true);
   /** the sort of each currency's section, by currency code; a section not in here has the default sort */
   const [sorts, setSorts] = useState<Record<string, Sort>>({});
   /** cash balances on the as-of date, per currency and portfolio; null until loaded */
@@ -710,7 +748,6 @@ export default function HoldingsPage() {
         // the server returns one balance per portfolio and currency; the table shows a Cash row for each
         const byCurrency = new Map<string, CashRow[]>();
         for (const b of loaded.balances) {
-          if (b.amount === 0) continue;
           byCurrency.set(b.currency, [...(byCurrency.get(b.currency) ?? []),
             { portfolioId: b.portfolioId, portfolioName: b.portfolioName, amount: b.amount }]);
         }
@@ -746,6 +783,19 @@ export default function HoldingsPage() {
   }
 
   const currencyOf = (code: string) => currencies.find((c) => c.code === code);
+  /** A currency's heading: its code and name and, unless it is the reference currency, the exchange rate. */
+  const currencyTitle = (code: string) => {
+    const currency = currencyOf(code);
+    const rate = grand === null ? null
+      : exchangeRateText(code, grand.referenceCurrency, grand.currencies.find((c) => c.currency === code)?.fxRate ?? null);
+    return (
+      <>
+        {code || 'No currency'}
+        {currency && <span className="muted"> — {currency.name}</span>}
+        {rate && <span className="muted"> ({rate})</span>}
+      </>
+    );
+  };
 
   return (
     <main className="page">
@@ -826,16 +876,13 @@ export default function HoldingsPage() {
             <p className="muted">No holdings on {localeDate(asOf)}.</p>
           )}
           {groups.length > 0 && mobile && grand !== null && (
-            <GrandTotalCards totals={grand} digits={currencyOf(grand.referenceCurrency)?.minorUnits ?? 2} gainLabel={gainLabel} />
+            <GrandTotalCards totals={grand} digits={currencyOf(grand.referenceCurrency)?.minorUnits ?? 2} gainLabel={gainLabel} showCash={showCash} />
           )}
           {groups.length > 0 && mobile && groups.map(([code, rows]) => {
             const currency = currencyOf(code);
             return (
               <HoldingsCards key={code} rows={rows} code={code} gainLabel={gainLabel} digits={currency?.minorUnits ?? 2}
-                             title={<>
-                               {code || 'No currency'}
-                               {currency && <span className="muted"> — {currency.name}</span>}
-                             </>}
+                             title={currencyTitle(code)}
                              cash={showCash && cash !== null ? (cash.get(code) ?? []) : null}
                              sort={sorts[code] ?? DEFAULT_SORT} onSort={(key) => onSort(code, key)}
                              showTotal={groups.length > 1 || grand === null || grand.missingRates.length > 0} />
@@ -845,16 +892,13 @@ export default function HoldingsPage() {
             <div className="table-scroll">
               <table className="holdings">
                 {grand !== null && (
-                  <GrandTotalSection totals={grand} digits={currencyOf(grand.referenceCurrency)?.minorUnits ?? 2} gainLabel={gainLabel} />
+                  <GrandTotalSection totals={grand} digits={currencyOf(grand.referenceCurrency)?.minorUnits ?? 2} gainLabel={gainLabel} showCash={showCash} />
                 )}
                 {groups.map(([code, rows]) => {
                   const currency = currencyOf(code);
                   return (
                     <HoldingsSection key={code} rows={rows} code={code} gainLabel={gainLabel} digits={currency?.minorUnits ?? 2}
-                                     title={<>
-                                       {code || 'No currency'}
-                                       {currency && <span className="muted"> — {currency.name}</span>}
-                                     </>}
+                                     title={currencyTitle(code)}
                                      cash={showCash && cash !== null ? (cash.get(code) ?? []) : null}
                                      sort={sorts[code] ?? DEFAULT_SORT} onSort={(key) => onSort(code, key)}
                              showTotal={groups.length > 1 || grand === null || grand.missingRates.length > 0} />

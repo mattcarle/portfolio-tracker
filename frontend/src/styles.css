@@ -214,6 +214,10 @@ table.holdings th.sortable button:hover, table.holdings th.sortable button:focus
 .hc-total .hc-left dt { text-align:left; }
 .hc-total .hc-gain .hc-big { font-size:1.25rem; }
 .hc-total .hc-gain .hc-small { font-size:.85rem; }
+/* a grand total with a cash figure: cash top-left beside the market value, then book value and the gains below */
+.hc-total.hc-withcash .hc-left > :nth-child(1) { grid-area:1 / 1; align-self:end; }
+.hc-total.hc-withcash .hc-left > :nth-child(2) { grid-area:2 / 1; align-self:start; }
+.hc-total.hc-withcash .hc-right > :nth-child(1) { grid-area:1 / 2 / 2 / 4; }
 @media (max-width:700px) {
   .toolbar { gap:8px 16px; }
   .toolbar .field { flex:1 1 100%; }
