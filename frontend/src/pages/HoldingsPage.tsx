@@ -428,8 +428,10 @@ function sortOptions(gainLabel: string): [SortKey, string][] {
 }
 
 /** One currency's holdings as cards, for narrow screens: the security's name, then its figures in two groups. */
-function HoldingsCards({ rows, code, title, gainLabel, digits, cash, sort, onSort }: {
+function HoldingsCards({ rows, code, title, gainLabel, digits, cash, sort, onSort, showTotal }: {
   rows: Row[]; code: string; title: ReactNode; gainLabel: string; digits: number; cash: CashRow[] | null; sort: Sort; onSort: (key: SortKey) => void;
+  /** false when the grand total says the same (a single currency) */
+  showTotal: boolean;
 }) {
   const sorted = useMemo(() => [...rows].sort((a, b) => compareRows(a, b, sort)), [rows, sort]);
   const { cashRows, marketValue, bookValue, total, day, incomplete } = sectionTotals(sorted, cash);
@@ -438,7 +440,7 @@ function HoldingsCards({ rows, code, title, gainLabel, digits, cash, sort, onSor
     <section className="holding-cards" aria-label={code || 'No currency'}>
       <h3>{title}</h3>
 
-      <article className="holding-card hc-total">
+      {showTotal && <article className="holding-card hc-total">
         <h4>Total {code}</h4>
         <div className="hc-body">
           <dl className="hc-left">
@@ -450,8 +452,8 @@ function HoldingsCards({ rows, code, title, gainLabel, digits, cash, sort, onSor
             <CardGain label="Total Δ" gain={total} digits={digits} code={code} />
           </dl>
         </div>
-      </article>
-      {incomplete && (
+      </article>}
+      {incomplete && showTotal && (
         <p className="muted">Holdings with no price, no trades or no earlier price are left out of the totals that need them.</p>
       )}
 
@@ -507,8 +509,10 @@ function HoldingsCards({ rows, code, title, gainLabel, digits, cash, sort, onSor
  * The sections share one table, so that their columns are the same width.
  * `cash` are the balances to show as last rows (one per portfolio) and add to the market and book value totals; null to leave them out.
  */
-function HoldingsSection({ rows, code, title, gainLabel, digits, cash, sort, onSort }: {
+function HoldingsSection({ rows, code, title, gainLabel, digits, cash, sort, onSort, showTotal }: {
   rows: Row[]; code: string; title: ReactNode; gainLabel: string; digits: number; cash: CashRow[] | null; sort: Sort; onSort: (key: SortKey) => void;
+  /** false when the grand total says the same (a single currency) */
+  showTotal: boolean;
 }) {
   const sorted = useMemo(() => [...rows].sort((a, b) => compareRows(a, b, sort)), [rows, sort]);
 
@@ -566,7 +570,7 @@ function HoldingsSection({ rows, code, title, gainLabel, digits, cash, sort, onS
           <td /><td /><td /><td />
         </tr>
       ))}
-      <tr className="total">
+      {showTotal && <tr className="total">
         <th scope="row">Total</th>
         <td /><td /><td />
         <td className="num">{plain(marketValue, digits)}</td>
@@ -576,8 +580,8 @@ function HoldingsSection({ rows, code, title, gainLabel, digits, cash, sort, onS
         <GainPctCell gain={total} />
         <GainCell gain={day} digits={digits} />
         <GainPctCell gain={day} />
-      </tr>
-      {incomplete && (
+      </tr>}
+      {incomplete && showTotal && (
         <tr className="section-note">
           <td colSpan={COLUMNS} className="muted">
             Holdings with no price, no trades or no earlier price are left out of the totals that need them.
@@ -833,7 +837,8 @@ export default function HoldingsPage() {
                                {currency && <span className="muted"> — {currency.name}</span>}
                              </>}
                              cash={showCash && cash !== null ? (cash.get(code) ?? []) : null}
-                             sort={sorts[code] ?? DEFAULT_SORT} onSort={(key) => onSort(code, key)} />
+                             sort={sorts[code] ?? DEFAULT_SORT} onSort={(key) => onSort(code, key)}
+                             showTotal={groups.length > 1 || grand === null || grand.missingRates.length > 0} />
             );
           })}
           {groups.length > 0 && !mobile && (
@@ -851,7 +856,8 @@ export default function HoldingsPage() {
                                        {currency && <span className="muted"> — {currency.name}</span>}
                                      </>}
                                      cash={showCash && cash !== null ? (cash.get(code) ?? []) : null}
-                                     sort={sorts[code] ?? DEFAULT_SORT} onSort={(key) => onSort(code, key)} />
+                                     sort={sorts[code] ?? DEFAULT_SORT} onSort={(key) => onSort(code, key)}
+                             showTotal={groups.length > 1 || grand === null || grand.missingRates.length > 0} />
                   );
                 })}
               </table>

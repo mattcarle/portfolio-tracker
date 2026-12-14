@@ -299,3 +299,10 @@ table.holdings th.sortable button:hover, table.holdings th.sortable button:focus
 .hc-grand .gain { color:#7ee787; }
 .hc-grand .loss { color:#ff9b93; }
 .hc-grand .ccy { color:#b8c7dc; }
+
+/* mobile cards: the holding cards and the per-currency total card are different greys */
+:root { --card-holding:#e1e5ea; --card-total:#f7f8fa; }
+@media (prefers-color-scheme: dark) { :root { --card-holding:#232d38; --card-total:#3b4a5c; } }
+.holding-card { background:var(--card-holding); }
+.holding-card.hc-total { background:var(--card-total); }
+.holding-card.hc-grand { background:#12315c; }
