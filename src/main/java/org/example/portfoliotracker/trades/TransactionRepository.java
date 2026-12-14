@@ -31,7 +31,7 @@ public interface TransactionRepository extends JpaRepository<PortfolioTransactio
     @Query("select new org.example.portfoliotracker.trades.TransactionRepository$PortfolioTradeLine("
             + "t.portfolioId, t.securityId, t.quantity, t.price) from PortfolioTransaction t "
             + "where t.portfolioId in :portfolioIds and t.securityId in :securityIds "
-            + "and t.type in ('BUY', 'SELL', 'TRANSFER') and t.date <= :asOf "
+            + "and t.type in ('BUY', 'SELL', 'TRANSFER_INTERNAL_HOLDING', 'TRANSFER_IN', 'TRANSFER_OUT') and t.date <= :asOf "
             + "order by t.portfolioId, t.securityId, t.date, t.id")
     List<PortfolioTradeLine> findTradesInPortfolios(@Param("portfolioIds") Collection<Long> portfolioIds,
                                                     @Param("securityIds") Collection<Long> securityIds,
@@ -44,7 +44,8 @@ public interface TransactionRepository extends JpaRepository<PortfolioTransactio
     @Query("select new org.example.portfoliotracker.trades.TransactionRepository$TradeLine("
             + "t.securityId, t.quantity, t.price) from PortfolioTransaction t "
             + "where t.portfolioId = :portfolioId and t.securityId in :securityIds "
-            + "and t.type in ('BUY', 'SELL', 'TRANSFER') and t.date <= :asOf order by t.securityId, t.date, t.id")
+            + "and t.type in ('BUY', 'SELL', 'TRANSFER_INTERNAL_HOLDING', 'TRANSFER_IN', 'TRANSFER_OUT') "
+            + "and t.date <= :asOf order by t.securityId, t.date, t.id")
     List<TradeLine> findTrades(@Param("portfolioId") Long portfolioId,
                                  @Param("securityIds") Collection<Long> securityIds, @Param("asOf") LocalDate asOf);
 

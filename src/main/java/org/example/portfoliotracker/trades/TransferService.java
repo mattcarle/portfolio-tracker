@@ -40,7 +40,7 @@ public class TransferService {
     }
 
     /**
-     * Moves cash in one currency between two of the user's portfolios: a TRANSFER transaction of -amount in the
+     * Moves cash in one currency between two of the user's portfolios: a TRANSFER_INTERNAL_CASH transaction of -amount in the
      * "from" portfolio and one of +amount in the "to" portfolio, each moving that portfolio's cash balance from the
      * transfer date onwards (the date may be in the past). Rejected (400) if the amount exceeds what the "from"
      * portfolio has, on the date or on any later date. Nothing is written if the transfer is rejected.
@@ -85,11 +85,11 @@ public class TransferService {
 
         String reference = blankToNull(req.reference());
         PortfolioTransaction out = transactions.saveAndFlush(new PortfolioTransaction(from.getId(), req.date(), null,
-                req.settlementDate(), PortfolioTransaction.TYPE_TRANSFER,
+                req.settlementDate(), PortfolioTransaction.TYPE_TRANSFER_INTERNAL_CASH,
                 description(req, "Transfer to " + to.getName()), null, null, reference, amount.negate(), currency,
                 fromBalance));
         PortfolioTransaction in = transactions.saveAndFlush(new PortfolioTransaction(to.getId(), req.date(), null,
-                req.settlementDate(), PortfolioTransaction.TYPE_TRANSFER,
+                req.settlementDate(), PortfolioTransaction.TYPE_TRANSFER_INTERNAL_CASH,
                 description(req, "Transfer from " + from.getName()), null, null, reference, amount, currency,
                 toBalance));
         out.setLinkedTransactionId(in.getId());
@@ -102,7 +102,7 @@ public class TransferService {
     /**
      * Moves the whole holding of a security from one of the user's portfolios to another: the quantity the "from"
      * portfolio holds on the date leaves it on that date and arrives in the "to" portfolio the same day. Each portfolio gets a
-     * TRANSFER transaction with the quantity (negative leaving, positive arriving) and no cash. The units carry their cost: both
+     * TRANSFER_INTERNAL_HOLDING transaction with the quantity (negative leaving, positive arriving) and no cash. The units carry their cost: both
      * transactions have as price the average cost per unit in the "from" portfolio on the date (null if it has no
      * trades to work it out from), so that the book value of the holding goes with it. The date may be in the past.
      * Rejected (400) if the "from" portfolio holds none of the security on the date, or if taking the quantity
@@ -140,11 +140,11 @@ public class TransferService {
         String description = req.description() == null || req.description().isBlank() ? null : req.description().trim();
         // no cash moves; the running balance is worked out below, from the cash amounts of the portfolio's transactions
         PortfolioTransaction out = transactions.saveAndFlush(new PortfolioTransaction(from.getId(), req.date(),
-                security.getId(), req.settlementDate(), PortfolioTransaction.TYPE_TRANSFER,
+                security.getId(), req.settlementDate(), PortfolioTransaction.TYPE_TRANSFER_INTERNAL_HOLDING,
                 description == null ? fallbackOut : description, quantity.negate(), price, reference,
                 BigDecimal.ZERO, currency, BigDecimal.ZERO));
         PortfolioTransaction in = transactions.saveAndFlush(new PortfolioTransaction(to.getId(), req.date(),
-                security.getId(), req.settlementDate(), PortfolioTransaction.TYPE_TRANSFER,
+                security.getId(), req.settlementDate(), PortfolioTransaction.TYPE_TRANSFER_INTERNAL_HOLDING,
                 description == null ? fallbackIn : description, quantity, price, reference,
                 BigDecimal.ZERO, currency, BigDecimal.ZERO));
         out.setLinkedTransactionId(in.getId());

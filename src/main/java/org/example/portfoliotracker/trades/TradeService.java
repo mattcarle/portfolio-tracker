@@ -79,15 +79,31 @@ public class TradeService {
             throw bad("The trade value is too large.");
         }
 
+        // A transfer in or out moves the holding like a buy or sell, but no cash.
+        boolean external = req.type() != null;
+        if (external) {
+            boolean in = PortfolioTransaction.TYPE_TRANSFER_IN.equals(req.type());
+            if (in != (quantity.signum() > 0)) {
+                throw bad(in ? "A transfer in needs a positive quantity." : "A transfer out needs a negative quantity.");
+            }
+            cashAmount = BigDecimal.ZERO.setScale(ccy.getMinorUnits());
+        }
+
         // Both ledgers reject the trade (400) if a sell exceeds the holding or cash would go negative on any
         // date; the surrounding database transaction then undoes whatever was already applied.
         BigDecimal holdingQuantity = holdingLedger.apply(req.portfolioId(), security, date, quantity);
-        BigDecimal newBalance = cashLedger.apply(req.portfolioId(), currency, date, cashAmount);
+        BigDecimal newBalance = external ? BigDecimal.ZERO : cashLedger.apply(req.portfolioId(), currency, date, cashAmount);
 
-        String type = quantity.signum() > 0 ? PortfolioTransaction.TYPE_BUY : PortfolioTransaction.TYPE_SELL;
+        String type = external ? req.type()
+                : quantity.signum() > 0 ? PortfolioTransaction.TYPE_BUY : PortfolioTransaction.TYPE_SELL;
         PortfolioTransaction tx = transactions.saveAndFlush(new PortfolioTransaction(req.portfolioId(), date,
                 security.getId(), req.settlementDate(), type, blankToNull(req.description()),
                 quantity, req.price(), blankToNull(req.reference()), cashAmount, currency, newBalance));
+        if (external) {
+            // no cash moved: the running balance is the one the cash amounts before it add up to
+            cashLedger.recomputeRunningBalances(req.portfolioId(), currency);
+            newBalance = tx.getRunningBalance();
+        }
 
         // handled after this transaction commits: fills the price table from the trade date onwards
         events.publishEvent(new SecurityTradedEvent(security.getId(), date));

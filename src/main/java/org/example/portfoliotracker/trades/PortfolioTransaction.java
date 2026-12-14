@@ -23,7 +23,10 @@ public class PortfolioTransaction {
     public static final String TYPE_WITHDRAWAL = "WITHDRAWAL";
     public static final String TYPE_INTEREST = "INTEREST";
     public static final String TYPE_DIVIDEND = "DIVIDEND";
-    public static final String TYPE_TRANSFER = "TRANSFER";
+    public static final String TYPE_TRANSFER_INTERNAL_CASH = "TRANSFER_INTERNAL_CASH";
+    public static final String TYPE_TRANSFER_INTERNAL_HOLDING = "TRANSFER_INTERNAL_HOLDING";
+    public static final String TYPE_TRANSFER_IN = "TRANSFER_IN";
+    public static final String TYPE_TRANSFER_OUT = "TRANSFER_OUT";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -112,7 +115,16 @@ public class PortfolioTransaction {
     public boolean isTrade() { return TYPE_BUY.equals(type) || TYPE_SELL.equals(type); }
 
     /** One leg of the transfer of a holding between portfolios: a transfer of a security's quantity rather than of cash. */
-    public boolean isHoldingTransfer() { return TYPE_TRANSFER.equals(type) && securityId != null; }
+    public boolean isHoldingTransfer() { return TYPE_TRANSFER_INTERNAL_HOLDING.equals(type); }
+
+    /** A holding brought in from, or sent out to, outside the portfolios: like a buy or sell, with no cash. */
+    public boolean isExternalTransfer() { return TYPE_TRANSFER_IN.equals(type) || TYPE_TRANSFER_OUT.equals(type); }
+
+    /** One leg of the transfer of cash between portfolios. */
+    public boolean isCashTransfer() { return TYPE_TRANSFER_INTERNAL_CASH.equals(type); }
+
+    /** Whether the transaction changes the quantity held of its security. */
+    public boolean movesQuantity() { return isTrade() || isHoldingTransfer() || isExternalTransfer(); }
 
     public Long getId() { return id; }
     public Long getPortfolioId() { return portfolioId; }

@@ -83,7 +83,7 @@ public class TransactionService {
     public TransactionDto update(String username, long portfolioId, long id, TransactionUpdateRequest req) {
         portfolios.lockOwned(username, portfolioId);
         PortfolioTransaction tx = find(portfolioId, id);
-        if (PortfolioTransaction.TYPE_TRANSFER.equals(tx.getType())) {
+        if (tx.isCashTransfer() || tx.isHoldingTransfer()) {
             throw bad("A transfer cannot be edited: delete it and enter it again.");
         }
         LocalDate oldDate = tx.getDate();
@@ -93,7 +93,8 @@ public class TransactionService {
             throw bad("The settlement date cannot be before the date.");
         }
 
-        boolean trade = tx.isTrade();
+        boolean external = tx.isExternalTransfer();   // a holding in or out: edited like a trade, but with no cash
+        boolean trade = tx.isTrade() || external;
         boolean dividend = PortfolioTransaction.TYPE_DIVIDEND.equals(tx.getType());
         boolean interest = PortfolioTransaction.TYPE_INTEREST.equals(tx.getType());   // stays interest when edited
         Security security = null;
@@ -109,6 +110,13 @@ public class TransactionService {
             Currency ccy = cashCurrency(newCurrency);
             newCash = req.quantity().multiply(req.price()).negate().setScale(ccy.getMinorUnits(), RoundingMode.HALF_UP);
             if (newCash.abs().compareTo(CashBalance.MAX_AMOUNT) >= 0) throw bad("The trade value is too large.");
+            if (external) {
+                boolean in = PortfolioTransaction.TYPE_TRANSFER_IN.equals(tx.getType());
+                if (in != (req.quantity().signum() > 0)) {
+                    throw bad(in ? "A transfer in needs a positive quantity." : "A transfer out needs a negative quantity.");
+                }
+                newCash = BigDecimal.ZERO.setScale(ccy.getMinorUnits());
+            }
 
             for (Op op : ops(oldDate, tx.getQuantity().negate(), req.date(), req.quantity())) {
                 holdingLedger.apply(portfolioId, security, op.date(), op.delta());
@@ -139,7 +147,8 @@ public class TransactionService {
             cashLedger.apply(portfolioId, oldCurrency, oldDate, oldCash.negate());
         }
 
-        String type = trade
+        String type = external ? tx.getType()   // stays a transfer in or a transfer out
+                : trade
                 ? (req.quantity().signum() > 0 ? PortfolioTransaction.TYPE_BUY : PortfolioTransaction.TYPE_SELL)
                 : dividend ? PortfolioTransaction.TYPE_DIVIDEND
                 : interest ? PortfolioTransaction.TYPE_INTEREST
@@ -176,7 +185,7 @@ public class TransactionService {
 
         List<PortfolioTransaction> legs = other == null ? List.of(first) : List.of(first, other);
         for (PortfolioTransaction tx : legs) {
-            if (tx.isTrade() || tx.isHoldingTransfer()) {
+            if (tx.movesQuantity()) {
                 Security security = securities.findById(tx.getSecurityId())
                         .orElseThrow(() -> bad("The security does not exist."));
                 holdingLedger.apply(tx.getPortfolioId(), security, tx.getDate(), tx.getQuantity().negate());

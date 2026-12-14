@@ -59,11 +59,11 @@ class TransferServiceTest extends DatabaseTestSupport {
         assertAmount(result.fromCashBalance(), "60");
         assertAmount(result.toCashBalance(), "40");
         TransactionDto out = transactionService.list(owner, from, "GBP").transactions().get(0);
-        assertThat(out.type()).isEqualTo("TRANSFER");
+        assertThat(out.type()).isEqualTo("TRANSFER_INTERNAL_CASH");
         assertAmount(out.amount(), "-40");
         assertThat(out.reference()).isEqualTo("T-REF");
         TransactionDto in = transactionService.list(owner, to, "GBP").transactions().get(0);
-        assertThat(in.type()).isEqualTo("TRANSFER");
+        assertThat(in.type()).isEqualTo("TRANSFER_INTERNAL_CASH");
         assertAmount(in.amount(), "40");
         assertThat(balances(from)).isEqualTo("[60, 100]");
         assertThat(balances(to)).isEqualTo("[40]");
@@ -160,7 +160,7 @@ class TransferServiceTest extends DatabaseTestSupport {
         assertAmount(arrived.bookValue(), "50");   // the units kept their cost
         assertAmount(arrived.averagePrice(), "5");
         TransactionDto in = transactionService.list(owner, to, "GBP").transactions().get(0);
-        assertThat(in.type()).isEqualTo("TRANSFER");
+        assertThat(in.type()).isEqualTo("TRANSFER_INTERNAL_HOLDING");
         assertAmount(in.quantity(), "10");
         assertAmount(in.amount(), "0");
         assertThat(in.reference()).isEqualTo("H-REF");

@@ -16,19 +16,15 @@ const TYPES: { value: TransactionType; label: string }[] = [
   { value: 'WITHDRAWAL', label: 'Withdrawal' },
   { value: 'INTEREST', label: 'Interest' },
   { value: 'DIVIDEND', label: 'Dividend' },
-  { value: 'TRANSFER', label: 'Transfer' },
+  { value: 'TRANSFER_INTERNAL_CASH', label: 'Internal Cash Transfer' },
+  { value: 'TRANSFER_INTERNAL_HOLDING', label: 'Internal Holding Transfer' },
+  { value: 'TRANSFER_IN', label: 'Transfer In' },
+  { value: 'TRANSFER_OUT', label: 'Transfer Out' },
 ];
 
 type TradeField = 'quantity' | 'price' | 'amount';
 
 type Tab = 'trade' | 'cash' | 'transfer' | 'dividend';
-
-type TransferKind = 'cash' | 'holding';
-
-const TRANSFER_KINDS: { value: TransferKind; label: string }[] = [
-  { value: 'cash', label: 'Cash Transfer' },
-  { value: 'holding', label: 'Holding Transfer' },
-];
 
 const TABS: { value: Tab; label: string }[] = [
   { value: 'trade', label: 'Trade' },
@@ -67,9 +63,16 @@ function derive(field: TradeField, given: Record<TradeField, string>, minorUnits
 
 const typeLabel = (t: TransactionType) => TYPES.find((x) => x.value === t)?.label ?? t;
 const isTrade = (t: TransactionType) => t === 'BUY' || t === 'SELL';
+/** A holding brought in from, or sent out to, outside the portfolios: entered like a buy or sell, but with no cash. */
+const isExternalTransfer = (t: TransactionType) => t === 'TRANSFER_IN' || t === 'TRANSFER_OUT';
+/** The types entered with a security, a quantity and a price. */
+const isQuantityType = (t: TransactionType) => isTrade(t) || isExternalTransfer(t);
+/** The types that take quantity out of the portfolio. */
+const isOutgoing = (t: TransactionType) => t === 'SELL' || t === 'TRANSFER_OUT';
 
 /** The tab a transaction type is entered on. */
-const tabOf = (t: TransactionType): Tab => (isTrade(t) ? 'trade' : t === 'DIVIDEND' ? 'dividend' : t === 'TRANSFER' ? 'transfer' : 'cash');
+const tabOf = (t: TransactionType): Tab =>
+  (t === 'BUY' || t === 'SELL' ? 'trade' : t === 'DIVIDEND' ? 'dividend' : t.startsWith('TRANSFER') ? 'transfer' : 'cash');
 
 // the API accepts up to 14 (quantity, price) or 15 (amount) integer digits and 6 or 4 decimal digits
 const QUANTITY_RE = /^\d{1,14}(\.\d{1,6})?$/;
@@ -108,8 +111,6 @@ export default function TransactionsPage() {
   const [cashCurrency, setCashCurrency] = useState('');
   /** the portfolio a transfer goes to */
   const [toPortfolioId, setToPortfolioId] = useState('');
-  /** what a transfer moves: cash in a currency, or a whole holding of a security */
-  const [transferKind, setTransferKind] = useState<TransferKind>('cash');
   /** the cash in the chosen currency on the chosen date, for a transfer: null until known */
   const [available, setAvailable] = useState<number | null>(null);
   /** a sale: the quantity held of each security on the chosen date; null until known */
@@ -168,11 +169,11 @@ export default function TransactionsPage() {
     return () => { stale = true; };
   }, [portfolioId, listCurrency, reload]);
 
-  const trade = isTrade(type);
+  const trade = isQuantityType(type);   // a buy, sell, transfer in or transfer out
   const dividend = type === 'DIVIDEND';
-  const transfer = type === 'TRANSFER';
-  const holdingTransfer = transfer && transferKind === 'holding';
-  const cashTransfer = transfer && !holdingTransfer;
+  const holdingTransfer = type === 'TRANSFER_INTERNAL_HOLDING';
+  const cashTransfer = type === 'TRANSFER_INTERNAL_CASH';
+  const internalTransfer = holdingTransfer || cashTransfer;
 
   // the cash balances, reloaded when a transaction has been recorded, edited or deleted
   useEffect(() => {
@@ -230,7 +231,7 @@ export default function TransactionsPage() {
   const minorUnits = currencies.find((c) => c.code === currency)?.minorUnits ?? 2;
 
   // a sale: what is held of each security on the date, reloaded when the type or the date changes
-  const selling = type === 'SELL';
+  const selling = isOutgoing(type);   // a sale or a transfer out
   /** the form chooses from what is held on the date: a sale or the transfer of a holding */
   const needsHeld = selling || holdingTransfer;
   useEffect(() => {
@@ -321,7 +322,7 @@ export default function TransactionsPage() {
       if (!AMOUNT_RE.test(effective.amount.trim())) return 'Enter the amount of the trade.';
       return null;
     }
-    if (transfer && !toPortfolioId) return 'Choose the portfolio to transfer to.';
+    if (internalTransfer && !toPortfolioId) return 'Choose the portfolio to transfer to.';
     if (holdingTransfer) return security && heldOf(security.id) > 0 ? null : 'Choose the holding to transfer.';
     if (dividend) {
       if (!security) return 'Choose a security.';
@@ -355,8 +356,7 @@ export default function TransactionsPage() {
 
   function chooseTab(next: Tab) {
     setTab(next);
-    setTransferKind('cash');
-    setType(next === 'cash' ? 'DEPOSIT' : next === 'dividend' ? 'DIVIDEND' : next === 'transfer' ? 'TRANSFER' : 'BUY');   // the first type of the tab
+    setType(next === 'cash' ? 'DEPOSIT' : next === 'dividend' ? 'DIVIDEND' : next === 'transfer' ? 'TRANSFER_INTERNAL_CASH' : 'BUY');   // the first type of the tab
     setError(null);
     setNotice(null);
   }
@@ -419,7 +419,7 @@ export default function TransactionsPage() {
           settlementDate: settlementDate || null,
           reference: reference.trim() || null,
           ...(trade
-            ? { quantity: type === 'BUY' ? Number(effQuantity) : -Number(effQuantity), price: Number(effPrice) }
+            ? { quantity: isOutgoing(type) ? -Number(effQuantity) : Number(effQuantity), price: Number(effPrice) }
             : dividend
               ? { amount: Number(amountText) }
               : { amount: type === 'WITHDRAWAL' ? -Number(amountText) : Number(amountText), currency: depositCurrency }),
@@ -439,10 +439,11 @@ export default function TransactionsPage() {
           securityId: security!.id,
           date,
           settlementDate: settlementDate || null,
-          quantity: type === 'BUY' ? Number(effQuantity) : -Number(effQuantity),
+          quantity: isOutgoing(type) ? -Number(effQuantity) : Number(effQuantity),
           price: Number(effPrice),
           description: null,
           reference: reference.trim() || null,
+          ...(isExternalTransfer(type) ? { type } : {}),
         });
       } else if (holdingTransfer) {
         await api.createHoldingTransfer({
@@ -453,7 +454,7 @@ export default function TransactionsPage() {
           settlementDate: settlementDate || null,
           reference: reference.trim() || null,
         });
-      } else if (transfer) {
+      } else if (cashTransfer) {
         await api.createTransfer({
           fromPortfolioId: portfolioId,
           toPortfolioId: Number(toPortfolioId),
@@ -505,8 +506,8 @@ export default function TransactionsPage() {
   /** The edit and delete buttons of a transaction, in the table and on the cards. */
   const rowActions = (t: TransactionItem) => (
     <span className="tree-actions">
-      {/* a transfer cannot be edited, only deleted (which removes both of its legs) */}
-      {t.type !== 'TRANSFER' && (
+      {/* a transfer between portfolios cannot be edited, only deleted (which removes both of its legs) */}
+      {!t.type.startsWith('TRANSFER_INTERNAL') && (
         <button type="button" className="icon-btn" onClick={() => startEdit(t)}
                 title="Edit transaction" aria-label={`Edit the ${typeLabel(t.type)} of ${localeDate(t.date)}`}>
           <PencilIcon />
@@ -672,21 +673,15 @@ export default function TransactionsPage() {
           <div className="form-grid">
             <div className="field">
               <label htmlFor="tx-type">Transaction Type</label>
-              {tab === 'transfer' ? (
-                <select id="tx-type" value={transferKind} disabled={editing !== null}
-                        onChange={(e) => { setTransferKind(e.target.value as TransferKind); setError(null); }}>
-                  {TRANSFER_KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
-                </select>
-              ) : (
-                <select id="tx-type" value={type} disabled={dividend} onChange={(e) => { setType(e.target.value as TransactionType); setError(null); }}>
-                  {TYPES.filter((t) => tabOf(t.value) === tab)
-                    .map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
-                </select>
-              )}
+              <select id="tx-type" value={type} disabled={dividend || (editing !== null && tab === 'transfer')}
+                      onChange={(e) => { setType(e.target.value as TransactionType); setError(null); }}>
+                {TYPES.filter((t) => tabOf(t.value) === tab)
+                  .map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+              </select>
             </div>
 
             {tab === 'cash' && currencyField}
-            {tab === 'transfer' && <>{toPortfolioField}{holdingTransfer ? holdingField : currencyField}</>}
+            {internalTransfer && <>{toPortfolioField}{holdingTransfer ? holdingField : currencyField}</>}
 
             {dividend && securityField}
 

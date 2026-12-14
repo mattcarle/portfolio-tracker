@@ -265,4 +265,44 @@ class TradeServiceTest extends DatabaseTestSupport {
                 LocalDate.parse("2026-03-02"), null, d("1"), d("10"), null, null)), 404, "not found");
         assertThat(holdings(pf)).isEqualTo("[]");
     }
+
+    TradeDto external(String type, String date, String quantity, String price) {
+        return trades.create(owner, new TradeRequest(pf, alpha.getId(), LocalDate.parse(date), null,
+                d(quantity), d(price), null, null, type));
+    }
+
+    @Test
+    void aTransferInAddsTheHoldingAtItsCostAndMovesNoCash() {
+        moveCash("2026-03-02", "1000", "GBP");
+
+        TradeDto result = external("TRANSFER_IN", "2026-03-03", "10", "12.5");
+
+        assertAmount(result.cashAmount(), "0");
+        assertAmount(result.cashBalance(), "1000");
+        assertAmount(result.holdingQuantity(), "10");
+        assertThat(transactions(pf).get(1).get("type")).isEqualTo("TRANSFER_IN");
+        assertThat(holdings(pf)).isEqualTo("[2026-03-03..null=10]");
+        assertThat(balances(pf, "GBP")).isEqualTo("[2026-03-02=1000]");
+    }
+
+    @Test
+    void aTransferOutRemovesTheHoldingAndMovesNoCash() {
+        moveCash("2026-03-02", "1000", "GBP");
+        trade("2026-03-03", "10", "10");
+
+        TradeDto result = external("TRANSFER_OUT", "2026-03-04", "-4", "10");
+
+        assertAmount(result.cashAmount(), "0");
+        assertAmount(result.cashBalance(), "900");
+        assertAmount(result.holdingQuantity(), "6");
+        assertThat(transactions(pf).get(2).get("type")).isEqualTo("TRANSFER_OUT");
+        assertThat(balances(pf, "GBP")).isEqualTo("[2026-03-02=1000, 2026-03-03=900]");
+    }
+
+    @Test
+    void aTransferOutCannotExceedTheHoldingAndTheSignMustMatchTheType() {
+        assertRejected(() -> external("TRANSFER_OUT", "2026-03-04", "-1", "10"), 400, "");
+        assertRejected(() -> external("TRANSFER_IN", "2026-03-04", "-1", "10"), 400, "positive quantity");
+        assertRejected(() -> external("TRANSFER_OUT", "2026-03-04", "1", "10"), 400, "negative quantity");
+    }
 }

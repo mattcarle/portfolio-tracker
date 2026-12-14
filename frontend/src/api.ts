@@ -201,7 +201,8 @@ export interface TransactionUpdate {
   reference: string | null;
 }
 
-export type TransactionType = 'BUY' | 'SELL' | 'DEPOSIT' | 'WITHDRAWAL' | 'INTEREST' | 'DIVIDEND' | 'TRANSFER';
+export type TransactionType = 'BUY' | 'SELL' | 'DEPOSIT' | 'WITHDRAWAL' | 'INTEREST' | 'DIVIDEND'
+  | 'TRANSFER_INTERNAL_CASH' | 'TRANSFER_INTERNAL_HOLDING' | 'TRANSFER_IN' | 'TRANSFER_OUT';
 
 /** A transaction as listed. Quantity is negative for a sell; security, quantity and price are null for cash. */
 export interface TransactionItem {
@@ -245,6 +246,8 @@ export interface TradeInput {
   price: number; // in the security's (major) currency
   description: string | null;
   reference: string | null;
+  /** TRANSFER_IN (positive quantity) or TRANSFER_OUT (negative): a holding in or out with no cash; omitted for a buy or sell */
+  type?: 'TRANSFER_IN' | 'TRANSFER_OUT';
 }
 
 export interface TradeResult {
