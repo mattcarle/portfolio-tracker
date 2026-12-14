@@ -360,6 +360,10 @@ export const api = {
       `${API}/securities/ft-isin?symbol=${encodeURIComponent(symbol)}&assetClass=${encodeURIComponent(assetClass)}`),
   refreshPriceHistory: () =>
     request<{ pricesStored: number; securitiesFailed: number }>('POST', `${API}/securities/prices/refresh-history`),
+  listFxPairs: () => request<FxPair[]>('GET', `${API}/fx/pairs`),
+  refreshFxRates: () => request<{ ratesStored: number; pairsFailed: number }>('POST', `${API}/fx/refresh`),
+  refreshFxRateHistory: () =>
+    request<{ ratesStored: number; pairsFailed: number }>('POST', `${API}/fx/refresh-history`),
   refreshPrices: () =>
     request<{ pricesStored: number; securitiesFailed: number }>('POST', `${API}/securities/prices/refresh`),
   listSecurities: () => request<Security[]>('GET', `${API}/securities`),
@@ -377,6 +381,10 @@ export const api = {
     request<Holding[]>('GET',
       `${API}/portfolios/${portfolioId}/holdings${asOfDate
         ? `?asOfDate=${asOfDate}${versusDate ? `&versusDate=${versusDate}` : ''}` : ''}`),
+  /** The holdings of the portfolio and its sub-portfolios added up across currencies in the user's reference currency. */
+  getHoldingTotals: (portfolioId: number, asOfDate: string, versusDate: string, includeCash: boolean) =>
+    request<HoldingTotals>('GET',
+      `${API}/portfolios/${portfolioId}/holdings/totals?asOfDate=${asOfDate}&versusDate=${versusDate}&includeCash=${includeCash}`),
   /** The most recent transactions in one currency (default: the currency of the latest transaction). */
   listTransactions: (portfolioId: number, currency?: string) =>
     request<TransactionList>('GET',
@@ -404,3 +412,31 @@ export const api = {
     request<Portfolio>('PUT', `${API}/portfolios/${id}`, { json: input }),
   deletePortfolio: (id: number) => request<void>('DELETE', `${API}/portfolios/${id}`),
 };
+
+export interface FxPair {
+  baseCurrency: string;
+  quoteCurrency: string;
+  fromDate: string;
+  toDate: string;
+  count: number;
+}
+
+export interface TotalAmounts {
+  marketValue: number;
+  bookValue: number;
+  cash: number;
+  gain: number;
+  gainBase: number;
+  dayGain: number;
+  dayBase: number;
+}
+
+export interface HoldingTotals {
+  referenceCurrency: string;
+  asOfDate: string;
+  versusDate: string | null;
+  total: TotalAmounts;
+  currencies: { currency: string; fxRate: number | null; fxRateDate: string | null }[];
+  missingRates: string[];
+  complete: boolean;
+}

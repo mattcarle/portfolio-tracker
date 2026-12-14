@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { api, type Currency, type Holding } from '../api';
+import { api, type Currency, type Holding, type HoldingTotals } from '../api';
 import { localeDate } from '../dates';
 import DatePicker from '../components/DatePicker';
 import { FormError, MessageDialog } from '../components/ui';
@@ -332,6 +332,81 @@ function sectionTotals(sorted: Row[], cash: CashRow[] | null) {
   return { cashRows, marketValue, bookValue, total, day, incomplete };
 }
 
+/** The totals of every currency added up in the reference currency, as the same amounts a currency's total shows. */
+function grandAmounts(totals: HoldingTotals) {
+  const t = totals.total;
+  return {
+    marketValue: t.marketValue, bookValue: t.bookValue,
+    total: { amount: t.gain, base: t.gainBase } as Gain, day: { amount: t.dayGain, base: t.dayBase } as Gain,
+  };
+}
+
+function grandNote(totals: HoldingTotals): string | null {
+  if (totals.missingRates.length > 0) {
+    return `No exchange rate to ${totals.referenceCurrency} for ${totals.missingRates.join(', ')}, so left out of the grand total.`;
+  }
+  return totals.complete ? null : 'Holdings with no price, no trades or no earlier price are left out of the totals that need them.';
+}
+
+/** Mobile: the grand total as a card like a currency's Total card. */
+function GrandTotalCards({ totals, digits, gainLabel }: { totals: HoldingTotals; digits: number; gainLabel: string }) {
+  const code = totals.referenceCurrency;
+  const { marketValue, bookValue, total, day } = grandAmounts(totals);
+  const note = grandNote(totals);
+  return (
+    <section className="holding-cards" aria-label="Grand total">
+      <article className="holding-card hc-total hc-grand">
+        <h4>Grand Total in {code}</h4>
+        <div className="hc-body">
+          <dl className="hc-left">
+            <div className="hc-item"><dt>Book Value</dt><dd>{money(plain(bookValue, digits), code)}</dd></div>
+          </dl>
+          <dl className="hc-right">
+            <div className="hc-item hc-mkt"><dt>Mkt Value</dt><dd className="hc-big">{money(plain(marketValue, digits), code)}</dd></div>
+            <CardGain label={gainLabel} gain={day} digits={digits} code={code} />
+            <CardGain label="Total Δ" gain={total} digits={digits} code={code} />
+          </dl>
+        </div>
+      </article>
+      {note && <p className="muted">{note}</p>}
+    </section>
+  );
+}
+
+/** Desktop: the grand total as a section of the holdings table, in the same columns as a currency's Total row. */
+function GrandTotalSection({ totals, digits, gainLabel }: { totals: HoldingTotals; digits: number; gainLabel: string }) {
+  const code = totals.referenceCurrency;
+  const { marketValue, bookValue, total, day } = grandAmounts(totals);
+  const note = grandNote(totals);
+  return (
+    <tbody className="currency-section" aria-label="Grand total">
+      <tr className="section-title">
+        <th colSpan={COLUMNS}><h3>Grand Total</h3></th>
+      </tr>
+      <tr className="section-head">
+        <th>Name</th><th>Portfolio</th><th className="num">Quantity</th><th className="num">Price</th>
+        <th className="num">Mkt Value</th><th className="num">Avg Price</th><th className="num">Book Value</th>
+        <th className="num">{`Δ ${code}`}</th><th className="num">Δ %</th>
+        <th className="num">{`${gainLabel} ${code}`}</th><th className="num">{`${gainLabel} %`}</th>
+      </tr>
+      <tr className="total">
+        <th scope="row">Total</th>
+        <td /><td /><td />
+        <td className="num">{plain(marketValue, digits)}</td>
+        <td />
+        <td className="num">{plain(bookValue, digits)}</td>
+        <GainCell gain={total} digits={digits} />
+        <GainPctCell gain={total} />
+        <GainCell gain={day} digits={digits} />
+        <GainPctCell gain={day} />
+      </tr>
+      {note && (
+        <tr className="section-note"><td colSpan={COLUMNS} className="muted">{note}</td></tr>
+      )}
+    </tbody>
+  );
+}
+
 /** A gain as a percentage (large) over the amount (small), green or red; for the cards. */
 function CardGain({ label, gain, digits, code }: { label: string; gain: Gain | null; digits: number; code: string }) {
   const pct = gainPct(gain);
@@ -529,6 +604,7 @@ export default function HoldingsPage() {
   const [sorts, setSorts] = useState<Record<string, Sort>>({});
   /** cash balances on the as-of date, per currency and portfolio; null until loaded */
   const [cash, setCash] = useState<Map<string, CashRow[]> | null>(null);
+  const [grand, setGrand] = useState<HoldingTotals | null>(null);
   const [error, setError] = useState<string | null>(null);
   const mobile = useMediaQuery(MOBILE_QUERY);
   const [refreshing, setRefreshing] = useState(false);
@@ -606,6 +682,17 @@ export default function HoldingsPage() {
       });
     return () => { stale = true; };
   }, [selectedId, asOf, versusDate, reload]);
+
+  // the grand total in the reference currency, from the server (it converts each currency at that day's rate)
+  useEffect(() => {
+    setGrand(null);
+    if (!asOf || !versusDate || versusDate >= asOf || selectedId === undefined) return;
+    let stale = false;
+    api.getHoldingTotals(selectedId, asOf, versusDate, showCash)
+      .then((loaded) => { if (!stale) setGrand(loaded); })
+      .catch(() => { /* the per-currency tables still show; the grand total is just left out */ });
+    return () => { stale = true; };
+  }, [selectedId, asOf, versusDate, showCash, reload]);
 
   // the cash balances, loaded when asked for and reloaded when the portfolio or the date changes
   useEffect(() => {
@@ -734,6 +821,9 @@ export default function HoldingsPage() {
           {holdings !== null && (!showCash || cash !== null) && groups.length === 0 && (
             <p className="muted">No holdings on {localeDate(asOf)}.</p>
           )}
+          {groups.length > 0 && mobile && grand !== null && (
+            <GrandTotalCards totals={grand} digits={currencyOf(grand.referenceCurrency)?.minorUnits ?? 2} gainLabel={gainLabel} />
+          )}
           {groups.length > 0 && mobile && groups.map(([code, rows]) => {
             const currency = currencyOf(code);
             return (
@@ -749,6 +839,9 @@ export default function HoldingsPage() {
           {groups.length > 0 && !mobile && (
             <div className="table-scroll">
               <table className="holdings">
+                {grand !== null && (
+                  <GrandTotalSection totals={grand} digits={currencyOf(grand.referenceCurrency)?.minorUnits ?? 2} gainLabel={gainLabel} />
+                )}
                 {groups.map(([code, rows]) => {
                   const currency = currencyOf(code);
                   return (

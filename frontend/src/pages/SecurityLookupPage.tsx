@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { api, type FtQuote, type Security, type SecurityResult } from '../api';
+import { api, type FxPair, type FtQuote, type Security, type SecurityResult } from '../api';
 import { Card, Field, FormError, SubmitButton } from '../components/ui';
 import { localeDate } from '../dates';
 import FtMatchDialog from '../components/FtMatchDialog';
@@ -23,6 +23,10 @@ export default function SecurityLookupPage() {
   const [findingOnFt, setFindingOnFt] = useState<Security | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshNotice, setRefreshNotice] = useState<string | null>(null);
+  const [pairs, setPairs] = useState<FxPair[] | null>(null);
+  const [pairsError, setPairsError] = useState<string | null>(null);
+  const [refreshingRates, setRefreshingRates] = useState(false);
+  const [ratesNotice, setRatesNotice] = useState<string | null>(null);
 
   const loadWatchlist = useCallback(async () => {
     try {
@@ -66,6 +70,32 @@ export default function SecurityLookupPage() {
       setWatchlist((prev) => prev && prev.map((x) => (x.id === updated.id ? updated : x)));
     } catch (err) {
       setWatchlistError(err instanceof Error ? err.message : 'Could not set the FT symbol.');
+    }
+  }
+
+  const loadPairs = useCallback(async () => {
+    try {
+      setPairs(await api.listFxPairs());
+    } catch (err) {
+      setPairsError(err instanceof Error ? err.message : 'Could not load the currency pairs.');
+    }
+  }, []);
+
+  useEffect(() => { void loadPairs(); }, [loadPairs]);
+
+  async function getLatestRates(history = false) {
+    setRefreshingRates(true);
+    setRatesNotice(null);
+    setPairsError(null);
+    try {
+      const result = await (history ? api.refreshFxRateHistory() : api.refreshFxRates());
+      setRatesNotice(`${result.ratesStored} rate${result.ratesStored === 1 ? '' : 's'} added or updated`
+        + (result.pairsFailed > 0 ? `; ${result.pairsFailed} pair(s) could not be updated.` : '.'));
+      await loadPairs();
+    } catch (err) {
+      setPairsError(err instanceof Error ? err.message : 'Could not refresh the rates.');
+    } finally {
+      setRefreshingRates(false);
     }
   }
 
@@ -241,6 +271,42 @@ export default function SecurityLookupPage() {
           </table>
           </div>
           </>
+        )}
+      </Card>
+      <Card title="Currency Pairs" wider as="section">
+        <FormError message={pairsError} />
+        <div className="button-row">
+          <button className="btn form-submit in-card" type="button" disabled={refreshingRates}
+                  onClick={() => void getLatestRates()}>
+            {refreshingRates ? 'Please wait…' : 'Get Latest Rates'}
+          </button>
+          <button className="btn form-submit in-card" type="button" disabled={refreshingRates}
+                  title="Fetch the rates again from the date each currency was first held"
+                  onClick={() => void getLatestRates(true)}>
+            {refreshingRates ? 'Please wait…' : 'Refresh Historical Rates'}
+          </button>
+        </div>
+        {ratesNotice && <p className="muted" role="status">{ratesNotice}</p>}
+        {pairs === null && !pairsError && <p className="muted">Loading…</p>}
+        {pairs && pairs.length === 0 && <p className="muted">No exchange rates yet.</p>}
+        {pairs && pairs.length > 0 && (
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr><th>Pair</th><th>Rates From</th><th>Rates To</th><th className="num">Count</th></tr>
+              </thead>
+              <tbody>
+                {pairs.map((p) => (
+                  <tr key={p.baseCurrency + p.quoteCurrency}>
+                    <td>{p.baseCurrency}/{p.quoteCurrency}</td>
+                    <td>{localeDate(p.fromDate)}</td>
+                    <td>{localeDate(p.toDate)}</td>
+                    <td className="num">{p.count.toLocaleString()}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </Card>
       {dialogs}

@@ -160,4 +160,19 @@ class FxRateServiceTest extends DatabaseTestSupport {
 
         assertThat(rates.count()).isZero();
     }
+
+    @Test
+    void pairStatsSayWhatIsStoredForEachPair() {
+        held(newSecurity("Acme", "USD"));
+        quote("USDGBP=X", "2026-03-02", "0.79", "2026-03-04", "0.81");
+        fx.refreshAll(false);
+
+        var stats = rates.findPairStats();
+
+        assertThat(stats).hasSize(1);
+        assertThat(stats.get(0).getBaseCurrency().trim()).isEqualTo("USD");
+        assertThat(stats.get(0).getFirstDate()).isEqualTo(day("2026-03-02"));
+        assertThat(stats.get(0).getLastDate()).isEqualTo(day("2026-03-04"));
+        assertThat(stats.get(0).getCount()).isEqualTo(2);
+    }
 }

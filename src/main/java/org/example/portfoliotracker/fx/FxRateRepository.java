@@ -18,6 +18,20 @@ public interface FxRateRepository extends JpaRepository<FxRate, Long> {
     @Query("select max(r.date) from FxRate r where r.baseCurrency = :base and r.quoteCurrency = :quote")
     LocalDate findLatestDate(@Param("base") String base, @Param("quote") String quote);
 
+    /** What is stored for a currency pair. */
+    interface PairStats {
+        String getBaseCurrency();
+        String getQuoteCurrency();
+        LocalDate getFirstDate();
+        LocalDate getLastDate();
+        long getCount();
+    }
+
+    @Query("select r.baseCurrency as baseCurrency, r.quoteCurrency as quoteCurrency, min(r.date) as firstDate, "
+            + "max(r.date) as lastDate, count(r) as count from FxRate r group by r.baseCurrency, r.quoteCurrency "
+            + "order by r.baseCurrency, r.quoteCurrency")
+    List<PairStats> findPairStats();
+
     /** The date of the earliest rate stored for a pair; null if there is none. */
     @Query("select min(r.date) from FxRate r where r.baseCurrency = :base and r.quoteCurrency = :quote")
     LocalDate findEarliestDate(@Param("base") String base, @Param("quote") String quote);

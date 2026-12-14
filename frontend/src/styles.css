@@ -291,3 +291,11 @@ table.holdings th.sortable button:hover, table.holdings th.sortable button:focus
   .tx-foot { display:flex; justify-content:space-between; align-items:flex-end; gap:8px; margin-top:10px; }
   .tx-meta { font-size:.8rem; overflow-wrap:anywhere; }
 }
+
+
+/* the grand total card: dark blue, so it stands out from the currency cards */
+.hc-grand { background:#12315c; border-color:#12315c; color:#f2f6fb; }
+.hc-grand dt, .hc-grand h4 { color:#b8c7dc; }
+.hc-grand .gain { color:#7ee787; }
+.hc-grand .loss { color:#ff9b93; }
+.hc-grand .ccy { color:#b8c7dc; }

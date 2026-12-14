@@ -23,11 +23,17 @@ public class FxController {
     public record RateDto(String from, String to, LocalDate date, BigDecimal rate, LocalDate rateDate) {
     }
 
+    /** The rates stored for a currency pair. */
+    public record PairDto(String baseCurrency, String quoteCurrency, LocalDate fromDate, LocalDate toDate, long count) {
+    }
+
     private final FxRateService fx;
+    private final FxRateRepository rates;
     private final java.time.Clock clock;
 
-    public FxController(FxRateService fx, java.time.Clock clock) {
+    public FxController(FxRateService fx, FxRateRepository rates, java.time.Clock clock) {
         this.fx = fx;
+        this.rates = rates;
         this.clock = clock;
     }
 
@@ -42,6 +48,17 @@ public class FxController {
         FxRateService.Rate rate = fx.rate(from, to, on).orElseThrow(() -> new ResponseStatusException(
                 HttpStatus.NOT_FOUND, "No exchange rate is stored for " + from + " to " + to + " on or before " + on + "."));
         return new RateDto(from.trim().toUpperCase(), to.trim().toUpperCase(), on, rate.rate(), rate.date());
+    }
+
+    @GetMapping("/pairs")
+    @Operation(summary = "List the currency pairs with rates",
+            description = "Each pair that has rates stored: the first and last dates and how many rates there are.")
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public java.util.List<PairDto> pairs() {
+        return rates.findPairStats().stream()
+                .map(p -> new PairDto(p.getBaseCurrency().trim(), p.getQuoteCurrency().trim(), p.getFirstDate(),
+                        p.getLastDate(), p.getCount()))
+                .toList();
     }
 
     @PostMapping("/refresh")
