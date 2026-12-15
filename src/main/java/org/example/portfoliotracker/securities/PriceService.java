@@ -78,7 +78,8 @@ public class PriceService {
         // no database transaction here: it would stay open during the calls to Yahoo and FT
         Security security = securities.findWithIdentifiersById(securityId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Security not found."));
-        if (security.identifier(IdentifierType.TICKER) == null) {
+        // a ticker is what Yahoo is asked for, an FT symbol (or an ISIN and currency) what FT is asked for: one will do
+        if (security.identifier(IdentifierType.TICKER) == null && ftSymbol(security) == null) {
             throw bad("The security has no ticker symbol, so its price cannot be looked up.");
         }
         if (to.isBefore(from)) {
@@ -91,6 +92,7 @@ public class PriceService {
     }
 
     private List<PriceDto> yahooPrices(Security security, LocalDate from, LocalDate to) {
+        if (security.identifier(IdentifierType.TICKER) == null) return List.of();   // priced by FT alone
         // Yahoo quotes some markets in a minor unit (pence); the divisor converts to the security's currency
         BigDecimal divisor = BigDecimal.valueOf(security.getPriceDivisor());
         return yahoo.closingPrices(security.identifier(IdentifierType.TICKER), from, to).closes().stream()

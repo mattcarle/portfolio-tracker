@@ -76,7 +76,9 @@ public class PriceHistoryService {
         LocalDate end = today.plusDays(1);   // a market ahead of UTC may already be on tomorrow's date
         if (from.isAfter(end)) return 0;     // a future-dated trade has no prices yet
         Security security = securities.findWithIdentifiersById(securityId).orElse(null);
-        if (security == null || security.identifier(IdentifierType.TICKER) == null) return 0;
+        if (security == null) return 0;
+        // priced by Yahoo (a ticker) or by FT (an FT symbol, or an ISIN and currency)
+        if (security.identifier(IdentifierType.TICKER) == null && PriceService.ftSymbol(security) == null) return 0;
 
         // what is already in the table decides what to fetch
         PriceRepository.DateRange stored = priceRepository.findDateRange(securityId);

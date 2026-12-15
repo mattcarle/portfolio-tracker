@@ -96,6 +96,23 @@ class PriceServiceTest extends DatabaseTestSupport {
     }
 
     @Test
+    void aSecurityWithoutATickerIsPricedByFtFromItsFtSymbol() {
+        Security fund = securities.save(new Security("Pension Fund", SecurityType.OTHER, "GBP", null, 1, true));
+        fund.setIdentifier(IdentifierType.ISIN, "GB00B4W9CK61");
+        fund.setIdentifier(IdentifierType.FT, "GB00B4W9CK61:GBP");
+        securities.save(fund);
+        LocalDate day = LocalDate.of(2025, 12, 5);
+        when(ft.closingPrices("GB00B4W9CK61:GBP", day, day)).thenReturn(new PriceSource.ClosingPrices("GBP",
+                List.of(new PriceSource.DailyClose(day, new BigDecimal("4.00")))));
+
+        List<PriceDto> result = prices.closingPrices(fund.getId(), day, day).prices();
+
+        assertThat(result).extracting(PriceDto::source).containsExactly("FT");
+        assertThat(result.get(0).price()).isEqualByComparingTo("4.00");
+        verify(yahoo, never()).closingPrices(any(), any(), any());
+    }
+
+    @Test
     void aSecurityWithoutATickerCannotBePriced() {
         Security noTicker = securities.save(new Security("No Ticker", SecurityType.OTHER, "USD", null, 1, true));
 
