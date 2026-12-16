@@ -28,7 +28,7 @@ body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-u
 .toolbar .inline { display:flex; align-items:center; gap:12px; }
 /* the date pickers: a button showing the date in a short format, over the browser's own date input */
 .date-picker { position:relative; }
-.date-display { display:flex; align-items:center; justify-content:space-between; gap:8px; width:8.25rem; box-sizing:border-box; padding:10px 12px;
+.date-display { display:flex; align-items:center; justify-content:space-between; gap:8px; width:9rem; box-sizing:border-box; padding:10px 12px;
                 border:1px solid var(--muted); border-radius:8px; background:var(--card); color:inherit; font:inherit; text-align:left; cursor:pointer; white-space:nowrap; }
 .date-display[aria-invalid='true'] { border-color:var(--err); }
 .date-picker .date-native { position:absolute; inset:0; width:100%; min-width:0; height:100%; padding:0; border:0; opacity:0; pointer-events:none; }
