@@ -164,7 +164,8 @@ export default function PortfoliosPage() {
     const walk = (nodes: TreeNode[], depth: number) => {
       for (const n of nodes) {
         if (excluded.has(n.portfolio.id)) continue;
-        out.push({ id: n.portfolio.id, label: `${depth === 0 ? '' : `${'>'.repeat(depth)} `}${n.portfolio.name}` });
+        // a portfolio with holdings cannot be a parent
+        if (!n.portfolio.hasHoldings) out.push({ id: n.portfolio.id, label: `${depth === 0 ? '' : `${'>'.repeat(depth)} `}${n.portfolio.name}` });
         walk(n.children, depth + 1);
       }
     };
@@ -212,7 +213,8 @@ export default function PortfoliosPage() {
 
       {!form && !moving && (
         <div className="tree-buttons">
-          <button className="btn" type="button" disabled={!selected || !selected.active} onClick={() => selected && openAdd(selected.id)}>Add</button>
+          <button className="btn" type="button" disabled={!selected || !selected.active || selected.hasHoldings}
+                  title={selected?.hasHoldings ? 'A portfolio with holdings cannot have sub-portfolios' : undefined} onClick={() => selected && openAdd(selected.id)}>Add</button>
           <button className="btn secondary" type="button" disabled={!selected || isRoot} onClick={() => selected && openMove(selected)}>Move</button>
           <button className="btn secondary" type="button" disabled={!selected || isRoot} onClick={() => selected && openEdit(selected)}>Edit</button>
           {/* a portfolio with sub-portfolios cannot be deleted until they are */}

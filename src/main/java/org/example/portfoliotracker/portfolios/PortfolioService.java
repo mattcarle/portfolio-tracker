@@ -1,5 +1,6 @@
 package org.example.portfoliotracker.portfolios;
 
+import org.example.portfoliotracker.holdings.HoldingRepository;
 import org.example.portfoliotracker.user.AppUserRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -23,20 +24,25 @@ public class PortfolioService {
 
     private final PortfolioRepository portfolios;
     private final AppUserRepository users;
+    private final HoldingRepository holdings;
 
-    public PortfolioService(PortfolioRepository portfolios, AppUserRepository users) {
+    public PortfolioService(PortfolioRepository portfolios, AppUserRepository users, HoldingRepository holdings) {
+        this.holdings = holdings;
         this.portfolios = portfolios;
         this.users = users;
     }
 
     @Transactional(readOnly = true)
     public List<PortfolioDto> list(String username) {
-        return portfolios.findByUserIdOrderByNameAsc(userId(username)).stream().map(PortfolioDto::from).toList();
+        List<Portfolio> all = portfolios.findByUserIdOrderByNameAsc(userId(username));
+        Set<Long> withHoldings = all.isEmpty() ? Set.of()
+                : new HashSet<>(holdings.findPortfolioIdsWithHoldings(all.stream().map(Portfolio::getId).toList()));
+        return all.stream().map(p -> PortfolioDto.from(p, withHoldings.contains(p.getId()))).toList();
     }
 
     @Transactional(readOnly = true)
     public PortfolioDto get(String username, long id) {
-        return PortfolioDto.from(find(userId(username), id));
+        return dto(find(userId(username), id));
     }
 
     /**
@@ -48,7 +54,7 @@ public class PortfolioService {
         long userId = userId(username);
         Portfolio p = find(userId, id);
         requireActive(userId, p);
-        return PortfolioDto.from(p);
+        return dto(p);
     }
 
     /**
@@ -80,8 +86,9 @@ public class PortfolioService {
         }
         requireOwnParent(userId, req.parentId());
         requireActive(userId, find(userId, req.parentId()));
+        requireNoHoldings(req.parentId());
         Portfolio p = new Portfolio(userId, req.parentId(), req.name().trim(), description(req), active(req));
-        return PortfolioDto.from(portfolios.save(p));
+        return dto(portfolios.save(p));
     }
 
     public PortfolioDto update(String username, long id, PortfolioRequest req) {
@@ -94,13 +101,14 @@ public class PortfolioService {
         requireOwnParent(userId, req.parentId());
         if (!req.parentId().equals(p.getParentId())) {   // only a move needs an active new parent
             requireActive(userId, find(userId, req.parentId()));
+            requireNoHoldings(req.parentId());
         }
         if (isSelfOrDescendant(userId, id, req.parentId())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "A portfolio cannot be moved under itself or one of its own sub-portfolios.");
         }
         p.update(req.parentId(), req.name().trim(), description(req), active(req));
-        return PortfolioDto.from(p);
+        return dto(p);
     }
 
     public void delete(String username, long id) {
@@ -133,6 +141,18 @@ public class PortfolioService {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                         "The \"" + cur.getName() + "\" portfolio is inactive.");
             }
+        }
+    }
+
+    private PortfolioDto dto(Portfolio p) {
+        return PortfolioDto.from(p, !holdings.findPortfolioIdsWithHoldings(List.of(p.getId())).isEmpty());
+    }
+
+    /** 400 if the portfolio has held anything: a portfolio with holdings cannot also have sub-portfolios. */
+    private void requireNoHoldings(long portfolioId) {
+        if (!holdings.findPortfolioIdsWithHoldings(List.of(portfolioId)).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "This portfolio has holdings, so portfolios cannot be added to or moved into it.");
         }
     }
 

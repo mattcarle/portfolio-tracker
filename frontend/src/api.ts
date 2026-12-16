@@ -86,9 +86,11 @@ export interface Portfolio {
   name: string;
   description: string | null;
   active: boolean;
+  /** the portfolio has held something, so it cannot have sub-portfolios */
+  hasHoldings: boolean;
 }
 
-export type PortfolioInput = Omit<Portfolio, 'id'>;
+export type PortfolioInput = Omit<Portfolio, 'id' | 'hasHoldings'>;
 
 export interface Holding {
   id: number;

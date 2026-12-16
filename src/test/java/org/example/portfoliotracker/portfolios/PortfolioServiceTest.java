@@ -10,6 +10,8 @@ class PortfolioServiceTest extends DatabaseTestSupport {
 
     @Autowired PortfolioService service;
 
+    @Autowired org.example.portfoliotracker.holdings.HoldingRepository holdingRepository;
+
     String owner = "pf-owner";
 
     private long root() {
@@ -50,5 +52,20 @@ class PortfolioServiceTest extends DatabaseTestSupport {
         // it can still be edited, and reactivated
         service.update(owner, child, new PortfolioRequest("Renamed", null, root(), true));
         assertThat(service.lockOwned(owner, grandchild).getId()).isEqualTo(grandchild);
+    }
+
+    @Test
+    void aPortfolioWithHoldingsCannotHaveSubPortfolios() {
+        var user = newUser(owner);
+        long held = newPortfolio(user);
+        long other = newPortfolio(user, "Other");
+        holdingRepository.save(new org.example.portfoliotracker.holdings.Holding(held, newSecurity("Alpha", "GBP"),
+                java.time.LocalDate.parse("2026-03-03"), null, d("5")));
+
+        assertThat(service.list(owner).stream().filter(p -> p.id() == held).findFirst().orElseThrow().hasHoldings()).isTrue();
+        assertThat(service.get(owner, other).hasHoldings()).isFalse();
+        assertRejected(() -> service.create(owner, new PortfolioRequest("Sub", null, held, true)), 400, "has holdings");
+        assertRejected(() -> service.update(owner, other, new PortfolioRequest("Other", null, held, true)), 400, "has holdings");
+        assertThat(service.create(owner, new PortfolioRequest("Sub", null, other, true)).parentId()).isEqualTo(other);
     }
 }

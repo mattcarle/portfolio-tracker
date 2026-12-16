@@ -20,6 +20,10 @@ public interface HoldingRepository extends JpaRepository<Holding, Long> {
     @Query("select min(h.fromDate) from Holding h where h.security.id = :securityId")
     java.time.LocalDate findEarliestFromDate(@org.springframework.data.repository.query.Param("securityId") Long securityId);
 
+    /** The ids of those of the portfolios that have ever held anything. */
+    @Query("select distinct h.portfolioId from Holding h where h.portfolioId in :portfolioIds")
+    List<Long> findPortfolioIdsWithHoldings(@Param("portfolioIds") java.util.Collection<Long> portfolioIds);
+
     List<Holding> findByPortfolioIdOrderBySecurityNameAscFromDateAsc(Long portfolioId);
 
     /** The currencies of the securities that have ever been held. */
