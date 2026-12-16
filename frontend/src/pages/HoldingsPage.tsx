@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { api, type Currency, type Holding, type HoldingTotals } from '../api';
 import { localeDate } from '../dates';
@@ -328,7 +328,25 @@ interface CashRow {
   amount: number;
 }
 
-const COLUMNS = 11;
+/** The columns of the holdings table; the Portfolio column is left out when grouped by portfolio. */
+const columns = (grouped: boolean) => (grouped ? 10 : 11);
+
+/** The empty cells under the Portfolio, Quantity and Price columns of a total row. */
+function Pad({ grouped }: { grouped: boolean }) {
+  return grouped ? <><td /><td /></> : <><td /><td /><td /></>;
+}
+
+/** A currency's rows and cash split by portfolio, in order of portfolio name. */
+function byPortfolio(rows: Row[], cash: CashRow[] | null) {
+  const parts = new Map<number, { id: number; name: string; rows: Row[]; cash: CashRow[] | null }>();
+  const part = (id: number, name: string) => {
+    if (!parts.has(id)) parts.set(id, { id, name, rows: [], cash: cash === null ? null : [] });
+    return parts.get(id)!;
+  };
+  rows.forEach((r) => part(r.portfolioId, r.portfolioName).rows.push(r));
+  (cash ?? []).forEach((c) => part(c.portfolioId, c.portfolioName).cash!.push(c));
+  return [...parts.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
 
 /** The cash rows (one per portfolio, by portfolio name) and the totals of a currency's holdings and cash. */
 function sectionTotals(sorted: Row[], cash: CashRow[] | null) {
@@ -388,7 +406,7 @@ function GrandTotalCards({ totals, digits, gainLabel, showCash }: { totals: Hold
 }
 
 /** Desktop: the grand total as a section of the holdings table, in the same columns as a currency's Total row. */
-function GrandTotalSection({ totals, digits, gainLabel, showCash }: { totals: HoldingTotals; digits: number; gainLabel: string; showCash: boolean }) {
+function GrandTotalSection({ totals, digits, gainLabel, showCash, grouped }: { totals: HoldingTotals; digits: number; gainLabel: string; showCash: boolean; grouped: boolean }) {
   const code = totals.referenceCurrency;
   const cash = totals.total.cash;
   const { marketValue, bookValue, total, day } = grandAmounts(totals);
@@ -396,10 +414,10 @@ function GrandTotalSection({ totals, digits, gainLabel, showCash }: { totals: Ho
   return (
     <tbody className="currency-section" aria-label="Grand total">
       <tr className="section-title">
-        <th colSpan={COLUMNS}><h3>Grand Total in {code}</h3></th>
+        <th colSpan={columns(grouped)}><h3>Grand Total in {code}</h3></th>
       </tr>
       <tr className="section-head">
-        <th>Name</th><th>Portfolio</th><th className="num">Quantity</th><th className="num">Price</th>
+        <th>Name</th>{!grouped && <th>Portfolio</th>}<th className="num">Quantity</th><th className="num">Price</th>
         <th className="num">Mkt Value</th><th className="num">Avg Price</th><th className="num">Book Value</th>
         <th className="num">{`Δ ${code}`}</th><th className="num">Δ %</th>
         <th className="num">{`${gainLabel} ${code}`}</th><th className="num">{`${gainLabel} %`}</th>
@@ -408,7 +426,7 @@ function GrandTotalSection({ totals, digits, gainLabel, showCash }: { totals: Ho
         <>
           <tr>
             <td>Investments</td>
-            <td /><td /><td />
+            <Pad grouped={grouped} />
             <td className="num">{plain(marketValue - cash, digits)}</td>
             <td />
             <td className="num">{plain(bookValue - cash, digits)}</td>
@@ -419,17 +437,17 @@ function GrandTotalSection({ totals, digits, gainLabel, showCash }: { totals: Ho
           </tr>
           <tr>
             <td>Cash</td>
-            <td /><td /><td />
+            <Pad grouped={grouped} />
             <td className="num">{plain(cash, digits)}</td>
             <td />
             <td className="num">{plain(cash, digits)}</td>
-            <td /><td /><td /><td />
+            <Pad grouped={grouped} /><td />
           </tr>
         </>
       )}
       <tr className="total">
         <th scope="row">Total</th>
-        <td /><td /><td />
+        <Pad grouped={grouped} />
         <td className="num">{plain(marketValue, digits)}</td>
         <td />
         <td className="num">{plain(bookValue, digits)}</td>
@@ -439,7 +457,7 @@ function GrandTotalSection({ totals, digits, gainLabel, showCash }: { totals: Ho
         <GainPctCell gain={day} />
       </tr>
       {note && (
-        <tr className="section-note"><td colSpan={COLUMNS} className="muted">{note}</td></tr>
+        <tr className="section-note"><td colSpan={columns(grouped)} className="muted">{note}</td></tr>
       )}
     </tbody>
   );
@@ -466,13 +484,43 @@ function sortOptions(gainLabel: string): [SortKey, string][] {
 }
 
 /** One currency's holdings as cards, for narrow screens: the security's name, then its figures in two groups. */
-function HoldingsCards({ rows, code, title, gainLabel, digits, cash, sort, onSort, showTotal }: {
+function HoldingsCards({ rows, code, title, gainLabel, digits, cash, sort, onSort, showTotal, grouped }: {
   rows: Row[]; code: string; title: ReactNode; gainLabel: string; digits: number; cash: CashRow[] | null; sort: Sort; onSort: (key: SortKey) => void;
   /** false when the grand total says the same (a single currency) */
   showTotal: boolean;
+  /** split the currency's holdings into one block per portfolio, each with its own subtotal */
+  grouped: boolean;
 }) {
   const sorted = useMemo(() => [...rows].sort((a, b) => compareRows(a, b, sort)), [rows, sort]);
   const { cashRows, marketValue, bookValue, total, day, incomplete } = sectionTotals(sorted, cash);
+
+  const holdingCard = (r: Row) => (
+    <article className="holding-card" key={r.key}>
+      <h4>{r.name}</h4>
+      {!grouped && <p className="hc-sub muted">{r.portfolioName}</p>}
+      <div className="hc-body">
+        <dl className="hc-left">
+          <div className="hc-item"><dt>Qty</dt><dd>{qty(r.quantity)}</dd></div>
+          <div className="hc-item"><dt>Price</dt><dd title={priceTitle(r)}>{money(priceText(r.price), code)}</dd></div>
+          <div className="hc-item"><dt>Book Value</dt><dd>{money(plain(r.bookValue, digits), code)}</dd></div>
+          <div className="hc-item"><dt>Avg Price</dt><dd>{money(priceText(averagePrice(r)), code)}</dd></div>
+          <div className="hc-asof">{priceFromText(r)}</div>
+        </dl>
+        <dl className="hc-right">
+          <div className="hc-item hc-mkt"><dt>Mkt Value</dt><dd className="hc-big">{money(plain(r.marketValue, digits), code)}</dd></div>
+          <CardGain label={gainLabel} gain={dayGain(r)} digits={digits} code={code} />
+          <CardGain label="Total Δ" gain={totalGain(r)} digits={digits} code={code} />
+        </dl>
+      </div>
+    </article>
+  );
+  const cashCard = (c: CashRow) => (
+    <article className="holding-card hc-cash" key={`cash-${c.portfolioId}`}>
+      <h4>Cash</h4>
+      {!grouped && <p className="hc-sub muted">{c.portfolioName}</p>}
+      <p className="hc-big">{money(plain(c.amount, digits), code)}</p>
+    </article>
+  );
 
   return (
     <section className="holding-cards" aria-label={code || 'No currency'}>
@@ -510,34 +558,34 @@ function HoldingsCards({ rows, code, title, gainLabel, digits, cash, sort, onSor
         </button>
       </div>
 
-      {sorted.map((r) => (
-        <article className="holding-card" key={r.key}>
-          <h4>{r.name}</h4>
-          <p className="hc-sub muted">{r.portfolioName}</p>
-          <div className="hc-body">
-            <dl className="hc-left">
-              <div className="hc-item"><dt>Qty</dt><dd>{qty(r.quantity)}</dd></div>
-              <div className="hc-item"><dt>Price</dt><dd title={priceTitle(r)}>{money(priceText(r.price), code)}</dd></div>
-              <div className="hc-item"><dt>Book Value</dt><dd>{money(plain(r.bookValue, digits), code)}</dd></div>
-              <div className="hc-item"><dt>Avg Price</dt><dd>{money(priceText(averagePrice(r)), code)}</dd></div>
-              <div className="hc-asof">{priceFromText(r)}</div>
-            </dl>
-            <dl className="hc-right">
-              <div className="hc-item hc-mkt"><dt>Mkt Value</dt><dd className="hc-big">{money(plain(r.marketValue, digits), code)}</dd></div>
-              <CardGain label={gainLabel} gain={dayGain(r)} digits={digits} code={code} />
-              <CardGain label="Total Δ" gain={totalGain(r)} digits={digits} code={code} />
-            </dl>
-          </div>
-        </article>
-      ))}
-
-      {cashRows.map((c) => (
-        <article className="holding-card hc-cash" key={`cash-${c.portfolioId}`}>
-          <h4>Cash</h4>
-          <p className="hc-sub muted">{c.portfolioName}</p>
-          <p className="hc-big">{money(plain(c.amount, digits), code)}</p>
-        </article>
-      ))}
+      {grouped ? byPortfolio(sorted, cashRows).map((part) => {
+        const t = sectionTotals(part.rows, part.cash);
+        return (
+          <Fragment key={part.id}>
+            <h4 className="hc-portfolio">{part.name}</h4>
+            {part.rows.map(holdingCard)}
+            {part.cash?.map(cashCard)}
+            <article className="holding-card hc-total">
+              <h4>Subtotal {code}</h4>
+              <div className="hc-body">
+                <dl className="hc-left">
+                  <div className="hc-item"><dt>Book Value</dt><dd>{money(plain(t.bookValue, digits), code)}</dd></div>
+                </dl>
+                <dl className="hc-right">
+                  <div className="hc-item hc-mkt"><dt>Mkt Value</dt><dd className="hc-big">{money(plain(t.marketValue, digits), code)}</dd></div>
+                  <CardGain label={gainLabel} gain={t.day} digits={digits} code={code} />
+                  <CardGain label="Total Δ" gain={t.total} digits={digits} code={code} />
+                </dl>
+              </div>
+            </article>
+          </Fragment>
+        );
+      }) : (
+        <>
+          {sorted.map(holdingCard)}
+          {cashRows.map(cashCard)}
+        </>
+      )}
     </section>
   );
 }
@@ -547,10 +595,12 @@ function HoldingsCards({ rows, code, title, gainLabel, digits, cash, sort, onSor
  * The sections share one table, so that their columns are the same width.
  * `cash` are the balances to show as last rows (one per portfolio) and add to the market and book value totals; null to leave them out.
  */
-function HoldingsSection({ rows, code, title, gainLabel, digits, cash, sort, onSort, showTotal }: {
+function HoldingsSection({ rows, code, title, gainLabel, digits, cash, sort, onSort, showTotal, grouped }: {
   rows: Row[]; code: string; title: ReactNode; gainLabel: string; digits: number; cash: CashRow[] | null; sort: Sort; onSort: (key: SortKey) => void;
   /** false when the grand total says the same (a single currency) */
   showTotal: boolean;
+  /** split the currency's holdings into one block per portfolio, each with its own subtotal */
+  grouped: boolean;
 }) {
   const sorted = useMemo(() => [...rows].sort((a, b) => compareRows(a, b, sort)), [rows, sort]);
 
@@ -564,14 +614,41 @@ function HoldingsSection({ rows, code, title, gainLabel, digits, cash, sort, onS
   );
   const { cashRows, marketValue, bookValue, total, day, incomplete } = sectionTotals(sorted, cash);
 
+  const holdingRow = (r: Row) => (
+    <tr key={r.key}>
+      <td className={grouped ? 'indent' : undefined}>{r.name}</td>
+      {!grouped && <td>{r.portfolioName}</td>}
+      <td className="num">{qty(r.quantity)}</td>
+      <td className="num" title={priceTitle(r)}>{priceText(r.price)}</td>
+      <td className="num">{plain(r.marketValue, digits)}</td>
+      <td className="num">{priceText(averagePrice(r))}</td>
+      <td className="num">{plain(r.bookValue, digits)}</td>
+      <GainCell gain={totalGain(r)} digits={digits} />
+      <GainPctCell gain={totalGain(r)} />
+      <GainCell gain={dayGain(r)} digits={digits} />
+      <GainPctCell gain={dayGain(r)} />
+    </tr>
+  );
+  const cashRow = (c: CashRow) => (
+    <tr key={`cash-${c.portfolioId}`}>
+      <td className={grouped ? 'indent' : undefined}>Cash</td>
+      {!grouped && <td>{c.portfolioName}</td>}
+      <td /><td />
+      <td className="num">{plain(c.amount, digits)}</td>
+      <td />
+      <td className="num">{plain(c.amount, digits)}</td>
+      <Pad grouped={grouped} /><td />
+    </tr>
+  );
+
   return (
     <tbody className="currency-section" aria-label={code || 'No currency'}>
       <tr className="section-title">
-        <th colSpan={COLUMNS}><h3>{title}</h3></th>
+        <th colSpan={columns(grouped)}><h3>{title}</h3></th>
       </tr>
       <tr className="section-head">
         {sortable('name', 'Name', false)}
-        <th>Portfolio</th>
+        {!grouped && <th>Portfolio</th>}
         <th className="num">Quantity</th>
         <th className="num">Price</th>
         {sortable('marketValue', 'Mkt Value')}
@@ -582,35 +659,35 @@ function HoldingsSection({ rows, code, title, gainLabel, digits, cash, sort, onS
         {sortable('dayGain', `${gainLabel} ${code}`.trim())}
         {sortable('dayGainPct', `${gainLabel} %`)}
       </tr>
-      {sorted.map((r) => (
-        <tr key={r.key}>
-          <td>{r.name}</td>
-          <td>{r.portfolioName}</td>
-          <td className="num">{qty(r.quantity)}</td>
-          <td className="num" title={priceTitle(r)}>{priceText(r.price)}</td>
-          <td className="num">{plain(r.marketValue, digits)}</td>
-          <td className="num">{priceText(averagePrice(r))}</td>
-          <td className="num">{plain(r.bookValue, digits)}</td>
-          <GainCell gain={totalGain(r)} digits={digits} />
-          <GainPctCell gain={totalGain(r)} />
-          <GainCell gain={dayGain(r)} digits={digits} />
-          <GainPctCell gain={dayGain(r)} />
-        </tr>
-      ))}
-      {cashRows.map((c) => (
-        <tr key={`cash-${c.portfolioId}`}>
-          <td>Cash</td>
-          <td>{c.portfolioName}</td>
-          <td /><td />
-          <td className="num">{plain(c.amount, digits)}</td>
-          <td />
-          <td className="num">{plain(c.amount, digits)}</td>
-          <td /><td /><td /><td />
-        </tr>
-      ))}
+      {grouped ? byPortfolio(sorted, cashRows).map((part) => {
+        const t = sectionTotals(part.rows, part.cash);
+        return (
+          <Fragment key={part.id}>
+            <tr className="portfolio-title"><th colSpan={columns(grouped)}>{part.name}</th></tr>
+            {part.rows.map(holdingRow)}
+            {part.cash?.map(cashRow)}
+            <tr className="subtotal">
+              <th scope="row">Subtotal</th>
+              <Pad grouped={grouped} />
+              <td className="num">{plain(t.marketValue, digits)}</td>
+              <td />
+              <td className="num">{plain(t.bookValue, digits)}</td>
+              <GainCell gain={t.total} digits={digits} />
+              <GainPctCell gain={t.total} />
+              <GainCell gain={t.day} digits={digits} />
+              <GainPctCell gain={t.day} />
+            </tr>
+          </Fragment>
+        );
+      }) : (
+        <>
+          {sorted.map(holdingRow)}
+          {cashRows.map(cashRow)}
+        </>
+      )}
       {showTotal && <tr className="total">
         <th scope="row">Total</th>
-        <td /><td /><td />
+        <Pad grouped={grouped} />
         <td className="num">{plain(marketValue, digits)}</td>
         <td />
         <td className="num">{plain(bookValue, digits)}</td>
@@ -621,7 +698,7 @@ function HoldingsSection({ rows, code, title, gainLabel, digits, cash, sort, onS
       </tr>}
       {incomplete && showTotal && (
         <tr className="section-note">
-          <td colSpan={COLUMNS} className="muted">
+          <td colSpan={columns(grouped)} className="muted">
             Holdings with no price, no trades or no earlier price are left out of the totals that need them.
           </td>
         </tr>
@@ -642,6 +719,7 @@ export default function HoldingsPage() {
   const [versusError, setVersusError] = useState<string | null>(null);
   const [holdings, setHoldings] = useState<Holding[] | null>(null);
   const [showCash, setShowCash] = useState(true);
+  const [groupByPortfolio, setGroupByPortfolio] = useState(false);
   /** the sort of each currency's section, by currency code; a section not in here has the default sort */
   const [sorts, setSorts] = useState<Record<string, Sort>>({});
   /** cash balances on the as-of date, per currency and portfolio; null until loaded */
@@ -856,10 +934,16 @@ export default function HoldingsPage() {
               </div>
             </div>
             {versusError && <p id="versus-error" className="error" role="alert">{versusError}</p>}
+            <div className="checks">
             <label className="check">
               <input type="checkbox" checked={showCash} onChange={(e) => setShowCash(e.target.checked)} />
               Show Cash Balance
             </label>
+            <label className="check">
+              <input type="checkbox" checked={groupByPortfolio} onChange={(e) => setGroupByPortfolio(e.target.checked)} />
+              Group by Portfolio
+            </label>
+            </div>
           </div>
         </div>
       )}
@@ -885,14 +969,15 @@ export default function HoldingsPage() {
                              title={currencyTitle(code)}
                              cash={showCash && cash !== null ? (cash.get(code) ?? []) : null}
                              sort={sorts[code] ?? DEFAULT_SORT} onSort={(key) => onSort(code, key)}
-                             showTotal={groups.length > 1 || grand === null || grand.missingRates.length > 0} />
+                             showTotal={groups.length > 1 || grand === null || grand.missingRates.length > 0}
+                             grouped={groupByPortfolio} />
             );
           })}
           {groups.length > 0 && !mobile && (
             <div className="table-scroll">
               <table className="holdings">
                 {grand !== null && (
-                  <GrandTotalSection totals={grand} digits={currencyOf(grand.referenceCurrency)?.minorUnits ?? 2} gainLabel={gainLabel} showCash={showCash} />
+                  <GrandTotalSection totals={grand} digits={currencyOf(grand.referenceCurrency)?.minorUnits ?? 2} gainLabel={gainLabel} showCash={showCash} grouped={groupByPortfolio} />
                 )}
                 {groups.map(([code, rows]) => {
                   const currency = currencyOf(code);
@@ -901,7 +986,8 @@ export default function HoldingsPage() {
                                      title={currencyTitle(code)}
                                      cash={showCash && cash !== null ? (cash.get(code) ?? []) : null}
                                      sort={sorts[code] ?? DEFAULT_SORT} onSort={(key) => onSort(code, key)}
-                             showTotal={groups.length > 1 || grand === null || grand.missingRates.length > 0} />
+                             showTotal={groups.length > 1 || grand === null || grand.missingRates.length > 0}
+                             grouped={groupByPortfolio} />
                   );
                 })}
               </table>
