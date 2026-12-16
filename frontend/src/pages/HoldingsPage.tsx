@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { api, type Currency, type Holding, type HoldingTotals } from '../api';
 import { localeDate } from '../dates';
 import DatePicker from '../components/DatePicker';
+import { ChartIcon, TableIcon } from '../components/icons';
 import { FormError, MessageDialog } from '../components/ui';
 import { usePortfolios } from '../PortfolioContext';
 
@@ -705,6 +706,8 @@ export default function HoldingsPage() {
   const [holdings, setHoldings] = useState<Holding[] | null>(null);
   const [showCash, setShowCash] = useState(true);
   const [groupByPortfolio, setGroupByPortfolio] = useState(true);
+  /** the holdings as a table (or cards on a narrow screen), or as a graph */
+  const [view, setView] = useState<'table' | 'graph'>('table');
   /** the sort of each currency's section, by currency code; a section not in here has the default sort */
   const [sorts, setSorts] = useState<Record<string, Sort>>({});
   /** cash balances on the as-of date, per currency and portfolio; null until loaded */
@@ -862,7 +865,19 @@ export default function HoldingsPage() {
 
   return (
     <main className="page">
-      <h1>Holdings</h1>
+      <div className="page-head">
+        <h1>Holdings</h1>
+        <div className="view-toggle" role="group" aria-label="View">
+          <button type="button" className="icon-btn" title="Table view" aria-label="Table view"
+                  aria-pressed={view === 'table'} onClick={() => setView('table')}>
+            <TableIcon size={18} />
+          </button>
+          <button type="button" className="icon-btn" title="Graph view" aria-label="Graph view"
+                  aria-pressed={view === 'graph'} onClick={() => setView('graph')}>
+            <ChartIcon size={18} />
+          </button>
+        </div>
+      </div>
       <FormError message={error ?? portfoliosError} />
 
       {portfolios !== null && entries.length === 0 && (
@@ -875,7 +890,7 @@ export default function HoldingsPage() {
         <div className="toolbar">
           <div className="field">
             <div className="inline">
-              <div className="date-group">
+              <div className="date-group label-left">
                 <label htmlFor="as-of">As of</label>
                 <DatePicker id="as-of" value={asOf} max={today()}
                             onChange={(value) => { if (value <= today()) setAsOf(value); }} />
@@ -938,7 +953,8 @@ export default function HoldingsPage() {
         <p>{refreshNotice}</p>
       </MessageDialog>
 
-      {selected && (
+      {selected && view === 'graph' && <p className="muted">The graph view is not available yet.</p>}
+      {selected && view === 'table' && (
         <section>
           {!error && asOf && versusDate && (holdings === null || (showCash && cash === null)) && <p className="muted">Loading…</p>}
           {holdings !== null && (!showCash || cash !== null) && groups.length === 0 && (

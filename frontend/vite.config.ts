@@ -25,6 +25,8 @@ export default defineConfig(({ mode, command }) => {
     plugins: [react()],
     server: {
       port: 5173,
+      // listen on every network interface, not just localhost, so the dev server can be reached on the LAN
+      host: true,
       https: command === 'serve' ? devHttps() : undefined,
       // The frontend calls <basePath>/api/... in dev too (as deployed); the backend itself is
       // mapped at bare /api, so the prefix is stripped. secure:false: self-signed dev certificate.

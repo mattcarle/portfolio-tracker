@@ -28,18 +28,20 @@ body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-u
 .toolbar .inline { display:flex; align-items:center; gap:12px; }
 /* the date pickers: a button showing the date in a short format, over the browser's own date input */
 .date-picker { position:relative; }
-.date-display { display:flex; align-items:center; justify-content:space-between; gap:8px; width:9rem; box-sizing:border-box; padding:10px 12px;
+.date-display { display:flex; align-items:center; justify-content:space-between; gap:8px; width:8.25rem; box-sizing:border-box; padding:10px 12px;
                 border:1px solid var(--muted); border-radius:8px; background:var(--card); color:inherit; font:inherit; text-align:left; cursor:pointer; white-space:nowrap; }
 .date-display[aria-invalid='true'] { border-color:var(--err); }
 .date-picker .date-native { position:absolute; inset:0; width:100%; min-width:0; height:100%; padding:0; border:0; opacity:0; pointer-events:none; }
 .date-icon { flex:none; color:var(--muted); }
 /* in a form the picker fills its field */
 .form-grid .date-display { width:100%; }
-/* the labels sit above their inputs without taking part in the row's centring, so the buttons line up with the inputs */
-.toolbar .inline { padding-top:1.75rem; }
+/* a label that sits above its input (not the As of label, which is to its left) takes no part in the row's centring */
+.toolbar .inline { padding-top:0; }
 .toolbar .date-group { position:relative; }
 .toolbar .date-group label { position:absolute; bottom:100%; left:0; margin:0 0 4px; white-space:nowrap; }
 .toolbar .vs { color:var(--muted); font-style:italic; }
+.toolbar .date-group.label-left { display:flex; align-items:center; gap:8px; }
+.toolbar .date-group.label-left label { position:static; margin:0; color:var(--muted); font:inherit; font-style:italic; }
 /* the buttons in the row (Current, the day arrows, the ranges and refresh) are all the same height */
 .toolbar .inline { --btn-h:30px; }
 .toolbar .inline .btn, .toolbar .inline .icon-btn, .toolbar .inline .range-btn {
@@ -227,7 +229,7 @@ table.holdings th.sortable button:hover, table.holdings th.sortable button:focus
   /* first row: the two dates and the refresh icon at the right; second row: Current, the day arrows and the ranges at the right */
   .toolbar .inline > :not(.date-group):not(.vs):not(.toolbar-right) { order:2; }
   .toolbar .inline { gap:6px; }
-  .toolbar .date-display { width:7.5rem; padding:8px 6px; font-size:.9rem; }
+  .toolbar .date-display { width:7rem; padding:8px 6px; font-size:.9rem; }
   .toolbar .date-icon { display:none; }
   .toolbar .inline .btn { padding-left:10px; padding-right:10px; font-size:.85rem; }
   .toolbar .inline .icon-btn { flex:none; }
@@ -332,3 +334,8 @@ table.holdings td.indent { padding-left:24px; }
 fieldset.check-list { border:1px solid var(--line); border-radius:8px; margin:12px 0 0; padding:4px 12px 8px; }
 fieldset.check-list legend { padding:0 6px; font-weight:600; }
 fieldset.check-list label.check { margin:6px 0 0; }
+.page-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px; }
+.page-head h1 { margin:0; }
+.view-toggle { display:flex; gap:6px; }
+.view-toggle .icon-btn { width:34px; height:34px; }
+.icon-btn[aria-pressed='true'] { background:var(--accent); color:#fff; }

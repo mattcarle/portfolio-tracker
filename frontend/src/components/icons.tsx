@@ -60,3 +60,27 @@ export function ArrowUpIcon({ size }: { size?: number }) {
     </Icon>
   );
 }
+
+/** A table: a grid of rows and columns, for the table view. */
+export function TableIcon({ size }: { size?: number }) {
+  return (
+    <Icon size={size}>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M3 10h18" />
+      <path d="M3 15h18" />
+      <path d="M10 4v16" />
+    </Icon>
+  );
+}
+
+/** Bars rising along an axis, for the graph view. */
+export function ChartIcon({ size }: { size?: number }) {
+  return (
+    <Icon size={size}>
+      <path d="M3 3v18h18" />
+      <path d="M8 17v-5" />
+      <path d="M13 17V8" />
+      <path d="M18 17v-8" />
+    </Icon>
+  );
+}
