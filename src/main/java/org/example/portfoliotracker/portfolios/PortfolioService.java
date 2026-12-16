@@ -35,9 +35,10 @@ public class PortfolioService {
     @Transactional(readOnly = true)
     public List<PortfolioDto> list(String username) {
         List<Portfolio> all = portfolios.findByUserIdOrderByNameAsc(userId(username));
-        Set<Long> withHoldings = all.isEmpty() ? Set.of()
-                : new HashSet<>(holdings.findPortfolioIdsWithHoldings(all.stream().map(Portfolio::getId).toList()));
-        return all.stream().map(p -> PortfolioDto.from(p, withHoldings.contains(p.getId()))).toList();
+        Map<Long, Integer> counts = all.isEmpty() ? Map.of()
+                : holdings.countSecuritiesHeld(all.stream().map(Portfolio::getId).toList()).stream()
+                        .collect(Collectors.toMap(HoldingRepository.HoldingCount::getPortfolioId, c -> (int) c.getSecurities()));
+        return all.stream().map(p -> PortfolioDto.from(p, counts.getOrDefault(p.getId(), 0))).toList();
     }
 
     @Transactional(readOnly = true)
@@ -144,13 +145,17 @@ public class PortfolioService {
         }
     }
 
+    private int holdingCount(long portfolioId) {
+        return holdings.countSecuritiesHeld(List.of(portfolioId)).stream().mapToInt(c -> (int) c.getSecurities()).sum();
+    }
+
     private PortfolioDto dto(Portfolio p) {
-        return PortfolioDto.from(p, !holdings.findPortfolioIdsWithHoldings(List.of(p.getId())).isEmpty());
+        return PortfolioDto.from(p, holdingCount(p.getId()));
     }
 
     /** 400 if the portfolio has held anything: a portfolio with holdings cannot also have sub-portfolios. */
     private void requireNoHoldings(long portfolioId) {
-        if (!holdings.findPortfolioIdsWithHoldings(List.of(portfolioId)).isEmpty()) {
+        if (holdingCount(portfolioId) > 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "This portfolio has holdings, so portfolios cannot be added to or moved into it.");
         }

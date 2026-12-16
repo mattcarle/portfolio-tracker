@@ -86,11 +86,11 @@ export interface Portfolio {
   name: string;
   description: string | null;
   active: boolean;
-  /** the portfolio has held something, so it cannot have sub-portfolios */
-  hasHoldings: boolean;
+  /** how many different securities the portfolio has held, on any date; if any, it cannot have sub-portfolios */
+  holdingCount: number;
 }
 
-export type PortfolioInput = Omit<Portfolio, 'id' | 'hasHoldings'>;
+export type PortfolioInput = Omit<Portfolio, 'id' | 'holdingCount'>;
 
 export interface Holding {
   id: number;
@@ -415,6 +415,8 @@ export const api = {
   createPortfolio: (input: PortfolioInput) => request<Portfolio>('POST', `${API}/portfolios`, { json: input }),
   updatePortfolio: (id: number, input: PortfolioInput) =>
     request<Portfolio>('PUT', `${API}/portfolios/${id}`, { json: input }),
+  moveHoldings: (fromPortfolioId: number, toPortfolioId: number, securityIds: number[]) =>
+    request<void>('POST', `${API}/portfolios/${fromPortfolioId}/move-holdings`, { json: { toPortfolioId, securityIds } }),
   deletePortfolio: (id: number) => request<void>('DELETE', `${API}/portfolios/${id}`),
 };
 

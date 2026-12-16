@@ -328,3 +328,7 @@ table.holdings tr.portfolio-title th { text-align:left; padding-top:14px; backgr
 table.holdings tr.subtotal th, table.holdings tr.subtotal td { font-weight:600; border-top:1px solid var(--muted); }
 .hc-portfolio { margin:16px 0 4px; }
 table.holdings td.indent { padding-left:24px; }
+.link-btn { background:none; border:0; padding:0; font:inherit; color:var(--accent); text-decoration:underline; cursor:pointer; }
+fieldset.check-list { border:1px solid var(--line); border-radius:8px; margin:12px 0 0; padding:4px 12px 8px; }
+fieldset.check-list legend { padding:0 6px; font-weight:600; }
+fieldset.check-list label.check { margin:6px 0 0; }

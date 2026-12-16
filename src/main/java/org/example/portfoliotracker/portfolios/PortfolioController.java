@@ -23,8 +23,10 @@ import java.util.List;
 public class PortfolioController {
 
     private final PortfolioService portfolios;
+    private final HoldingMoveService holdingMoves;
 
-    public PortfolioController(PortfolioService portfolios) {
+    public PortfolioController(PortfolioService portfolios, HoldingMoveService holdingMoves) {
+        this.holdingMoves = holdingMoves;
         this.portfolios = portfolios;
     }
 
@@ -52,6 +54,16 @@ public class PortfolioController {
     @Operation(summary = "Update a portfolio", description = "Replaces name, description, parent and active flag.")
     public PortfolioDto update(Authentication auth, @PathVariable long id, @Valid @RequestBody PortfolioRequest request) {
         return portfolios.update(auth.getName(), id, request);
+    }
+
+    @PostMapping("/{id}/move-holdings")
+    @Operation(summary = "Move the holdings in some securities to another portfolio",
+            description = "Re-parents every holding of the given securities, and their transactions, from this portfolio to another of "
+                    + "your portfolios, to sort the holdings of one real portfolio into virtual ones (it is not a transfer: nothing is "
+                    + "bought or sold, and cash balances do not change). Both portfolios must be active, and the destination must have no "
+                    + "sub-portfolios and must not already hold any of the securities. 400 otherwise; 404 if a portfolio is not yours.")
+    public void moveHoldings(Authentication auth, @PathVariable long id, @Valid @RequestBody MoveHoldingsRequest request) {
+        holdingMoves.move(auth.getName(), id, request);
     }
 
     @DeleteMapping("/{id}")

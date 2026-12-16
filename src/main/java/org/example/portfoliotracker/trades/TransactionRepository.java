@@ -61,6 +61,13 @@ public interface TransactionRepository extends JpaRepository<PortfolioTransactio
             + "group by t.currency order by max(t.date) desc, max(t.id) desc")
     List<String> findCurrencies(@Param("portfolioId") Long portfolioId);
 
+    /** Moves every transaction in the given securities from one portfolio to another (cash balances are left as they are). */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(nativeQuery = true, value = "UPDATE transaction SET portfolio_id = :toId "
+            + "WHERE portfolio_id = :fromId AND security_id IN (:securityIds)")
+    int moveSecurities(@Param("fromId") Long fromId, @Param("toId") Long toId,
+                       @Param("securityIds") Collection<Long> securityIds);
+
     /** Adds amount to the running balance of the portfolio's transactions in a currency dated after a date. */
     @Modifying(flushAutomatically = true)
     @Query("update PortfolioTransaction t set t.runningBalance = t.runningBalance + :amount "

@@ -20,9 +20,27 @@ public interface HoldingRepository extends JpaRepository<Holding, Long> {
     @Query("select min(h.fromDate) from Holding h where h.security.id = :securityId")
     java.time.LocalDate findEarliestFromDate(@org.springframework.data.repository.query.Param("securityId") Long securityId);
 
-    /** The ids of those of the portfolios that have ever held anything. */
-    @Query("select distinct h.portfolioId from Holding h where h.portfolioId in :portfolioIds")
-    List<Long> findPortfolioIdsWithHoldings(@Param("portfolioIds") java.util.Collection<Long> portfolioIds);
+    /** How many different securities each of the portfolios has held, on any date; portfolios that never held any are not listed. */
+    @Query("select h.portfolioId as portfolioId, count(distinct h.security.id) as securities from Holding h "
+            + "where h.portfolioId in :portfolioIds group by h.portfolioId")
+    List<HoldingCount> countSecuritiesHeld(@Param("portfolioIds") java.util.Collection<Long> portfolioIds);
+
+    interface HoldingCount {
+        Long getPortfolioId();
+        long getSecurities();
+    }
+
+    /** Of the given securities, the ids of those the portfolio has held on any date. */
+    @Query("select distinct h.security.id from Holding h where h.portfolioId = :portfolioId and h.security.id in :securityIds")
+    List<Long> findSecurityIdsHeld(@Param("portfolioId") Long portfolioId,
+                                   @Param("securityIds") java.util.Collection<Long> securityIds);
+
+    /** Moves every holding row of the given securities from one portfolio to another. */
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(nativeQuery = true, value = "UPDATE holding SET portfolio_id = :toId "
+            + "WHERE portfolio_id = :fromId AND security_id IN (:securityIds)")
+    int moveSecurities(@Param("fromId") Long fromId, @Param("toId") Long toId,
+                       @Param("securityIds") java.util.Collection<Long> securityIds);
 
     List<Holding> findByPortfolioIdOrderBySecurityNameAscFromDateAsc(Long portfolioId);
 

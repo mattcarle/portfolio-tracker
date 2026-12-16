@@ -42,6 +42,11 @@ export default function PortfoliosPage() {
   const [form, setForm] = useState<FormState | null>(null);
   // the portfolio being moved, and the id of the parent chosen for it ('' = top level)
   const [moving, setMoving] = useState<{ portfolio: Portfolio; parentId: string } | null>(null);
+  // moving the holdings in some securities to another portfolio: the destination ('' = not chosen yet), the securities
+  // held (null while loading) and the ids of those ticked
+  const [movingHoldings, setMovingHoldings] = useState<{
+    portfolio: Portfolio; toId: string; securities: { id: number; name: string }[] | null; ticked: Set<number>;
+  } | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
@@ -70,14 +75,51 @@ export default function PortfoliosPage() {
     return undefined;
   }
 
+  async function openMoveHoldings(p: Portfolio) {
+    setFormError(null);
+    setMoving(null);
+    setForm(null);
+    setConfirmDelete(null);
+    setMovingHoldings({ portfolio: p, toId: '', securities: null, ticked: new Set() });
+    try {
+      // with no date, every holding period is listed, so a security held in several periods appears several times
+      const held = await api.listHoldings(p.id);
+      const byId = new Map<number, string>();
+      held.forEach((h) => byId.set(h.securityId, h.securityName));
+      const securities = [...byId].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+      setMovingHoldings((cur) => (cur && cur.portfolio.id === p.id ? { ...cur, securities } : cur));
+    } catch (err) {
+      setMovingHoldings(null);
+      setActionError(err instanceof Error ? err.message : 'Could not load the holdings.');
+    }
+  }
+
+  async function onMoveHoldings(e: FormEvent) {
+    e.preventDefault();
+    if (!movingHoldings || movingHoldings.toId === '' || movingHoldings.ticked.size === 0) return;
+    setSaving(true);
+    setFormError(null);
+    try {
+      await api.moveHoldings(movingHoldings.portfolio.id, Number(movingHoldings.toId), [...movingHoldings.ticked]);
+      setMovingHoldings(null);
+      await load();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Could not move the holdings.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   function openAdd(parentId: number) {
     setFormError(null);
     setMoving(null);
+    setMovingHoldings(null);
     setConfirmDelete(null);
     setForm({ editing: null, name: '', description: '', parentId: String(parentId), active: true });
   }
 
   function openMove(p: Portfolio) {
+    setMovingHoldings(null);
     setFormError(null);
     setConfirmDelete(null);
     setForm(null);
@@ -87,6 +129,7 @@ export default function PortfoliosPage() {
   function openEdit(p: Portfolio) {
     setFormError(null);
     setMoving(null);
+    setMovingHoldings(null);
     setConfirmDelete(null);
     setForm({
       editing: p,
@@ -151,6 +194,7 @@ export default function PortfoliosPage() {
       setConfirmDelete(null);
       if (form?.editing?.id === id) setForm(null);
       if (moving?.portfolio.id === id) setMoving(null);
+      if (movingHoldings?.portfolio.id === id) setMovingHoldings(null);
       await load();
     } catch (err) {
       setConfirmDelete(null);
@@ -165,7 +209,24 @@ export default function PortfoliosPage() {
       for (const n of nodes) {
         if (excluded.has(n.portfolio.id)) continue;
         // a portfolio with holdings cannot be a parent
-        if (!n.portfolio.hasHoldings) out.push({ id: n.portfolio.id, label: `${depth === 0 ? '' : `${'>'.repeat(depth)} `}${n.portfolio.name}` });
+        if (n.portfolio.holdingCount === 0) out.push({ id: n.portfolio.id, label: `${depth === 0 ? '' : `${'>'.repeat(depth)} `}${n.portfolio.name}` });
+        walk(n.children, depth + 1);
+      }
+    };
+    walk(tree, 0);
+    return out;
+  }
+
+  /** The portfolios holdings can be moved to: active, with no sub-portfolios, and not the top-level "All". */
+  function holdingDestinations(fromId: number) {
+    const out: { id: number; label: string }[] = [];
+    const walk = (nodes: TreeNode[], depth: number) => {
+      for (const n of nodes) {
+        const p = n.portfolio;
+        if (!p.active) continue;   // nor anything inside it
+        if (n.children.length === 0 && p.parentId !== null && p.id !== fromId) {
+          out.push({ id: p.id, label: `${depth === 0 ? '' : `${'>'.repeat(depth)} `}${p.name}` });
+        }
         walk(n.children, depth + 1);
       }
     };
@@ -186,9 +247,15 @@ export default function PortfoliosPage() {
             <div className={`tree-row selectable${p.id === selectedId ? ' selected' : ''}`}
                  role="button" tabIndex={0} aria-pressed={p.id === selectedId}
                  onClick={() => setSelectedId(p.id)}
-                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedId(p.id); } }}>
+                 onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setSelectedId(p.id); } }}>
               <span className="tree-name">
                 <strong>{p.name}</strong>
+                {p.holdingCount > 0 && (
+                  <span className="muted"> - <button type="button" className="link-btn" title="Move these holdings to another portfolio"
+                                                    onClick={() => { setSelectedId(p.id); void openMoveHoldings(p); }}>
+                    {p.holdingCount} {p.holdingCount === 1 ? 'holding' : 'holdings'}
+                  </button></span>
+                )}
                 {p.description && <span className="muted"> — {p.description}</span>}
                 {!p.active && <span className="badge">Inactive</span>}
               </span>
@@ -211,10 +278,10 @@ export default function PortfoliosPage() {
 
       {portfolios && portfolios.length > 0 && renderNodes(tree)}
 
-      {!form && !moving && (
+      {!form && !moving && !movingHoldings && (
         <div className="tree-buttons">
-          <button className="btn" type="button" disabled={!selected || !selected.active || selected.hasHoldings}
-                  title={selected?.hasHoldings ? 'A portfolio with holdings cannot have sub-portfolios' : undefined} onClick={() => selected && openAdd(selected.id)}>Add</button>
+          <button className="btn" type="button" disabled={!selected || !selected.active || selected.holdingCount > 0}
+                  title={selected && selected.holdingCount > 0 ? 'A portfolio with holdings cannot have sub-portfolios' : undefined} onClick={() => selected && openAdd(selected.id)}>Add</button>
           <button className="btn secondary" type="button" disabled={!selected || isRoot} onClick={() => selected && openMove(selected)}>Move</button>
           <button className="btn secondary" type="button" disabled={!selected || isRoot} onClick={() => selected && openEdit(selected)}>Edit</button>
           {/* a portfolio with sub-portfolios cannot be deleted until they are */}
@@ -223,7 +290,39 @@ export default function PortfoliosPage() {
         </div>
       )}
 
-      {moving ? (
+      {movingHoldings ? (
+        <form onSubmit={onMoveHoldings} className="panel">
+          <h2>Move holdings from {movingHoldings.portfolio.name}</h2>
+          <label htmlFor="mh-to">Move to Portfolio</label>
+          <select id="mh-to" value={movingHoldings.toId} autoFocus
+                  onChange={(e) => setMovingHoldings({ ...movingHoldings, toId: e.target.value })}>
+            <option value="">Choose a portfolio…</option>
+            {holdingDestinations(movingHoldings.portfolio.id).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+          </select>
+          <fieldset className="check-list">
+            <legend>Holdings</legend>
+            {movingHoldings.securities === null && <p className="muted">Loading…</p>}
+            {movingHoldings.securities?.map((s) => (
+              <label key={s.id} className="check">
+                <input type="checkbox" checked={movingHoldings.ticked.has(s.id)}
+                       onChange={(e) => {
+                         const ticked = new Set(movingHoldings.ticked);
+                         if (e.target.checked) ticked.add(s.id); else ticked.delete(s.id);
+                         setMovingHoldings({ ...movingHoldings, ticked });
+                       }} />
+                {s.name}
+              </label>
+            ))}
+          </fieldset>
+          <p className="muted">This sorts holdings into another portfolio; it is not a transfer, and no cash moves.</p>
+          <FormError message={formError} />
+          <button className="btn" type="submit"
+                  disabled={saving || movingHoldings.toId === '' || movingHoldings.ticked.size === 0}>
+            {saving ? 'Please wait…' : 'Move'}
+          </button>
+          <button className="btn secondary" type="button" onClick={() => setMovingHoldings(null)}>Cancel</button>
+        </form>
+      ) : moving ? (
         <form onSubmit={onMove} className="panel">
           <h2>Move {moving.portfolio.name}</h2>
           <label htmlFor="p-new-parent">New Parent Portfolio</label>
@@ -267,7 +366,7 @@ export default function PortfoliosPage() {
         </p>
       </ConfirmDialog>
 
-      {!form && !moving && <Link className="btn secondary" to="/holdings">Back</Link>}
+      {!form && !moving && !movingHoldings && <Link className="btn secondary" to="/holdings">Back</Link>}
     </Card>
   );
 }
