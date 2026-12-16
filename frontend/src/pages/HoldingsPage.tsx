@@ -526,14 +526,15 @@ function HoldingsCards({ rows, code, title, gainLabel, digits, cash, sort, onSor
     <section className="holding-cards" aria-label={code || 'No currency'}>
       <h3>{title}</h3>
 
-      {showTotal && <article className="holding-card hc-total">
+      {showTotal && <article className={`holding-card hc-total${cash !== null ? ' hc-withcash' : ''}`}>
         <h4>Total {code}</h4>
         <div className="hc-body">
           <dl className="hc-left">
+            {cash !== null && <div className="hc-item"><dt>Cash</dt><dd>{money(plain(cashRows.reduce((n, c) => n + c.amount, 0), digits), code)}</dd></div>}
             <div className="hc-item"><dt>Book Value</dt><dd>{money(plain(bookValue, digits), code)}</dd></div>
           </dl>
           <dl className="hc-right">
-            <div className="hc-item hc-mkt"><dt>Mkt Value</dt><dd className="hc-big">{money(plain(marketValue, digits), code)}</dd></div>
+            <div className="hc-item hc-mkt"><dt>{cash !== null ? 'Mkt Value (incl. cash)' : 'Mkt Value'}</dt><dd className="hc-big">{money(plain(marketValue, digits), code)}</dd></div>
             <CardGain label={gainLabel} gain={day} digits={digits} code={code} />
             <CardGain label="Total Δ" gain={total} digits={digits} code={code} />
           </dl>
@@ -558,29 +559,13 @@ function HoldingsCards({ rows, code, title, gainLabel, digits, cash, sort, onSor
         </button>
       </div>
 
-      {grouped ? byPortfolio(sorted, cashRows).map((part) => {
-        const t = sectionTotals(part.rows, part.cash);
-        return (
-          <Fragment key={part.id}>
-            <h4 className="hc-portfolio">{part.name}</h4>
-            {part.rows.map(holdingCard)}
-            {part.cash?.map(cashCard)}
-            <article className="holding-card hc-total">
-              <h4>Subtotal {code}</h4>
-              <div className="hc-body">
-                <dl className="hc-left">
-                  <div className="hc-item"><dt>Book Value</dt><dd>{money(plain(t.bookValue, digits), code)}</dd></div>
-                </dl>
-                <dl className="hc-right">
-                  <div className="hc-item hc-mkt"><dt>Mkt Value</dt><dd className="hc-big">{money(plain(t.marketValue, digits), code)}</dd></div>
-                  <CardGain label={gainLabel} gain={t.day} digits={digits} code={code} />
-                  <CardGain label="Total Δ" gain={t.total} digits={digits} code={code} />
-                </dl>
-              </div>
-            </article>
-          </Fragment>
-        );
-      }) : (
+      {grouped ? byPortfolio(sorted, cashRows).map((part) => (
+        <Fragment key={part.id}>
+          <h4 className="hc-portfolio">{part.name}</h4>
+          {part.rows.map(holdingCard)}
+          {part.cash?.map(cashCard)}
+        </Fragment>
+      )) : (
         <>
           {sorted.map(holdingCard)}
           {cashRows.map(cashCard)}
@@ -719,7 +704,7 @@ export default function HoldingsPage() {
   const [versusError, setVersusError] = useState<string | null>(null);
   const [holdings, setHoldings] = useState<Holding[] | null>(null);
   const [showCash, setShowCash] = useState(true);
-  const [groupByPortfolio, setGroupByPortfolio] = useState(false);
+  const [groupByPortfolio, setGroupByPortfolio] = useState(true);
   /** the sort of each currency's section, by currency code; a section not in here has the default sort */
   const [sorts, setSorts] = useState<Record<string, Sort>>({});
   /** cash balances on the as-of date, per currency and portfolio; null until loaded */
