@@ -97,6 +97,18 @@ class HoldingServiceTest extends DatabaseTestSupport {
     }
 
     @Test
+    void comparesTheLatestPriceWithTheOneBeforeWhenItIsNotNewerThanTheVersusDate() {
+        // on the 11th the latest price is the 10th (12.50); comparing with the 10th would show no change, so the
+        // comparison is with the 5th (11.00) instead
+        HoldingDto h = holdingService.list(owner, pf, day("2026-03-11"), day("2026-03-10")).get(0);
+
+        assertThat(h.price()).isEqualByComparingTo("12.50");
+        assertThat(h.previousPrice()).isEqualByComparingTo("11.00");
+        assertThat(h.previousPriceDate()).isEqualTo(day("2026-03-05"));
+        assertThat(h.dayGain()).isEqualByComparingTo("22.50");   // 15 x (12.50 - 11.00)
+    }
+
+    @Test
     void comparesAnyTwoDates() {
         HoldingDto h = holdingService.list(owner, pf, day("2026-03-10"), day("2026-03-03")).get(0);
 

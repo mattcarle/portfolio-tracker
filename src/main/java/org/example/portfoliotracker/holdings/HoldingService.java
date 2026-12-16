@@ -97,9 +97,21 @@ public class HoldingService {
 
         Map<Long, Price> priceBySecurity = prices.findLatestOnOrBefore(securityIds, asOfDate).stream()
                 .collect(Collectors.toMap(Price::getSecurityId, p -> p));
-        Map<Long, Price> previousBySecurity = (versusDate == null
-                ? prices.findPreviousBefore(securityIds, asOfDate) : prices.findLatestOnOrBefore(securityIds, versusDate)).stream()
+        // the price before the latest one; with a versusDate, the latest price on or before it - unless that is the
+        // price in use itself (the security has not traded since versusDate), when the day's change is the one into
+        // that latest price, from the one before it, rather than a change of nothing
+        Map<Long, Price> beforeLatest = prices.findPreviousBefore(securityIds, asOfDate).stream()
                 .collect(Collectors.toMap(Price::getSecurityId, p -> p));
+        Map<Long, Price> previousBySecurity = new HashMap<>(beforeLatest);
+        if (versusDate != null) {
+            previousBySecurity.clear();
+            prices.findLatestOnOrBefore(securityIds, versusDate).forEach(p -> {
+                Price latest = priceBySecurity.get(p.getSecurityId());
+                Price previous = latest != null && !p.getDate().isBefore(latest.getDate())
+                        ? beforeLatest.get(p.getSecurityId()) : p;
+                if (previous != null) previousBySecurity.put(p.getSecurityId(), previous);
+            });
+        }
 
         // book value: the cost of what is still held, by the average cost method over the trades of each portfolio
         // up to the date (one query for all the portfolios)
