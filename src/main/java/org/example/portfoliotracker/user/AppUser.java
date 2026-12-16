@@ -77,6 +77,7 @@ public class AppUser {
 
     public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
     public void setActive(boolean active) { this.active = active; }
+    public void setRole(Role role) { this.role = role; }
 
     public String getReferenceCurrency() { return referenceCurrency == null ? "GBP" : referenceCurrency.trim(); }
     public void setReferenceCurrency(String referenceCurrency) { this.referenceCurrency = referenceCurrency; }

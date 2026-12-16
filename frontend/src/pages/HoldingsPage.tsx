@@ -866,7 +866,7 @@ export default function HoldingsPage() {
   return (
     <main className="page">
       <div className="page-head">
-        <h1>Holdings</h1>
+        <h1>Portfolio Overview</h1>
         <div className="view-toggle" role="group" aria-label="View">
           <button type="button" className="icon-btn" title="Table view" aria-label="Table view"
                   aria-pressed={view === 'table'} onClick={() => setView('table')}>
@@ -904,7 +904,7 @@ export default function HoldingsPage() {
               </div>
               <button type="button" className="btn secondary" disabled={asOf === latestWorkingDay(today())}
                       title="The latest working day" onClick={() => moveAsOf(latestWorkingDay(today()))}>
-                Current
+                Latest
               </button>
               <button type="button" className="icon-btn" title="Previous Working Day" aria-label="Previous Working Day"
                       disabled={!asOf} onClick={() => moveAsOf(previousWorkingDay(asOf))}>
@@ -926,9 +926,9 @@ export default function HoldingsPage() {
               <div className="toolbar-right">
                 {/* on narrow screens the icon replaces the text, which stays for screen readers */}
                 <button type="button" className={`btn secondary refresh-btn${refreshing ? ' busy' : ''}`} disabled={refreshing}
-                        title="Get Latest Prices" onClick={() => void getLatestPrices()}>
+                        title="Refresh Prices" onClick={() => void getLatestPrices()}>
                   <RefreshIcon />
-                  <span className="refresh-label">{refreshing ? 'Please wait…' : 'Get Latest Prices'}</span>
+                  <span className="refresh-label">{refreshing ? 'Please wait…' : 'Refresh Prices'}</span>
                 </button>
                 {refreshNotice && !mobile && <p className="muted refresh-notice" role="status">{refreshNotice}</p>}
               </div>

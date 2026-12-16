@@ -32,10 +32,9 @@ function Frame() {
               </select>
             </div>
           )}
-          <NavLink to="/holdings">Holdings</NavLink>
+          <NavLink to="/holdings">Overview</NavLink>
           <NavLink to="/portfolios">Portfolios</NavLink>
           <NavLink to="/transactions">Transactions</NavLink>
-          <NavLink to="/securities">Securities</NavLink>
           {isAdmin && <NavLink to="/admin">Admin</NavLink>}
           <button
             type="button"

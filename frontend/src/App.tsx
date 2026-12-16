@@ -9,7 +9,6 @@ import HoldingsPage from './pages/HoldingsPage';
 import PortfoliosPage from './pages/PortfoliosPage';
 import RegisterPage from './pages/RegisterPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
-import SecurityLookupPage from './pages/SecurityLookupPage';
 import SetupPage from './pages/SetupPage';
 import TransactionsPage from './pages/TransactionsPage';
 import VerifyPage from './pages/VerifyPage';
@@ -69,7 +68,8 @@ export default function App() {
         <Route path="/holdings" element={<HoldingsPage />} />
         <Route path="/portfolios" element={<PortfoliosPage />} />
         <Route path="/transactions" element={<TransactionsPage />} />
-        <Route path="/securities" element={<SecurityLookupPage />} />
+        {/* the securities are now a tab of the admin page */}
+        <Route path="/securities" element={<Navigate to="/admin" replace />} />
         <Route path="/admin" element={user?.role === 'ADMIN' ? <AdminPage /> : <Navigate to="/holdings" replace />} />
       </Route>
 

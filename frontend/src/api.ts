@@ -357,6 +357,8 @@ export const api = {
   resetPassword: (token: string, password: string) =>
     request<{ message: string }>('POST', `${API}/auth/reset-password`, { json: { token, password } }),
   listUsers: () => request<AdminUser[]>('GET', `${API}/users`),
+  updateUser: (id: number, input: { active: boolean; role: Role }) =>
+    request<AdminUser>('PUT', `${API}/users/${id}`, { json: input }),
   searchSecurities: (q: string) =>
     request<SecurityResult[]>('GET', `${API}/securities/search?q=${encodeURIComponent(q)}`),
   ftSearch: (q: string) => request<FtQuote[]>('GET', `${API}/securities/ft-search?q=${encodeURIComponent(q)}`),

@@ -665,6 +665,24 @@ export default function TransactionsPage() {
       )}
 
       {ready && portfolioId !== null && (
+        <section className="panel-card" aria-labelledby="cash-balances-heading">
+          <h2 id="cash-balances-heading">Cash Balances</h2>
+          {cashBalances.size === 0 ? (
+            <p className="muted">No cash balances.</p>
+          ) : (
+            <dl className="cash-balances">
+              {[...cashBalances].sort(([x], [y]) => x.localeCompare(y)).map(([code, amount]) => (
+                <div key={code}>
+                  <dt>{code}</dt>
+                  <dd>{fixed(amount, currencies.find((c) => c.code === code)?.minorUnits ?? 2)}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </section>
+      )}
+
+      {ready && portfolioId !== null && (
         <form onSubmit={onSubmit} onChange={() => { setError(null); setNotice(null); }} className="panel-card">
           <h2>{editing ? 'Edit transaction' : `New transaction in ${selected?.name}`}</h2>
           <div className="tabs" role="tablist" aria-label="Transaction kind">

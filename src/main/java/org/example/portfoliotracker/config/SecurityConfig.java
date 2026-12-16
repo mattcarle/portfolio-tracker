@@ -9,6 +9,7 @@ import org.example.portfoliotracker.auth.api.Dtos.UserInfo;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -58,6 +59,11 @@ public class SecurityConfig {
                 // public: auth API (the SPA itself is served by the frontend's Caddy, not this app)
                 .requestMatchers("/api/auth/**", "/error", "/actuator/health").permitAll()
                 .requestMatchers("/api/users", "/api/users/**").hasRole("ADMIN")
+                // maintaining the securities is for the administrator (everyone can list them, search, add one from a
+                // transaction and refresh the latest prices)
+                .requestMatchers(HttpMethod.PUT, "/api/securities/*").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.DELETE, "/api/securities/*").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/securities/prices/refresh-history").hasRole("ADMIN")
                 .anyRequest().authenticated())
             .formLogin(form -> form
                 .loginPage("/login")                       // SPA route; disables Spring's generated login page
