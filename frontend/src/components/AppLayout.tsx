@@ -1,7 +1,7 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { PortfolioProvider, usePortfolios } from '../PortfolioContext';
-import { portfolioLabel } from '../portfolios';
+import { indentedLabel } from '../portfolios';
 
 /** The page frame for logged-in users: a navigation bar along the top, with the current page beneath it. */
 export default function AppLayout() {
@@ -27,7 +27,7 @@ function Frame() {
               <label htmlFor="nav-portfolio">Portfolio</label>
               <select id="nav-portfolio" value={selected?.id ?? ''} onChange={(e) => select(Number(e.target.value))}>
                 {entries.map((entry) => (
-                  <option key={entry.portfolio.id} value={entry.portfolio.id}>{portfolioLabel(entry)}</option>
+                  <option key={entry.portfolio.id} value={entry.portfolio.id}>{indentedLabel(entry)}</option>
                 ))}
               </select>
             </div>

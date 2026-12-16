@@ -1,7 +1,6 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { api, type Portfolio } from '../api';
-import { BinIcon, MoveIcon, PencilIcon, PlusIcon } from '../components/icons';
 import { Card, ConfirmDialog, Field, FormError } from '../components/ui';
 import { usePortfolios } from '../PortfolioContext';
 
@@ -47,8 +46,20 @@ export default function PortfoliosPage() {
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  // the row chosen in the tree, which the Add / Move / Edit / Delete buttons below it act on
+  const [selectedId, setSelectedId] = useState<number | null>(null);
 
   const tree = useMemo(() => buildTree(portfolios ?? []), [portfolios]);
+
+  // the top-level "All" portfolio is the one with no parent: it can have sub-portfolios added but nothing else
+  const selected = selectedId === null ? undefined : findNode(selectedId)?.portfolio;
+  const isRoot = selected?.parentId === null;
+
+  // start with "All" selected; clear the selection if its portfolio goes away
+  useEffect(() => {
+    if (selectedId !== null && portfolios && !portfolios.some((p) => p.id === selectedId)) setSelectedId(null);
+    if (selectedId === null && tree.length > 0) setSelectedId(tree[0].portfolio.id);
+  }, [portfolios, tree, selectedId]);
 
   function findNode(id: number, nodes: TreeNode[] = tree): TreeNode | undefined {
     for (const n of nodes) {
@@ -59,11 +70,11 @@ export default function PortfoliosPage() {
     return undefined;
   }
 
-  function openAdd(parentId: number | null) {
+  function openAdd(parentId: number) {
     setFormError(null);
     setMoving(null);
     setConfirmDelete(null);
-    setForm({ editing: null, name: '', description: '', parentId: parentId === null ? '' : String(parentId), active: true });
+    setForm({ editing: null, name: '', description: '', parentId: String(parentId), active: true });
   }
 
   function openMove(p: Portfolio) {
@@ -97,7 +108,7 @@ export default function PortfoliosPage() {
     const input = {
       name,
       description: form.description.trim() || null,
-      parentId: form.parentId === '' ? null : Number(form.parentId),
+      parentId: Number(form.parentId),
       active: form.active,
     };
     setSaving(true);
@@ -122,7 +133,7 @@ export default function PortfoliosPage() {
     setFormError(null);
     try {
       await api.updatePortfolio(p.id, {
-        name: p.name, description: p.description, active: p.active, parentId: parentId === '' ? null : Number(parentId),
+        name: p.name, description: p.description, active: p.active, parentId: Number(parentId),
       });
       setMoving(null);
       await load();
@@ -153,7 +164,7 @@ export default function PortfoliosPage() {
     const walk = (nodes: TreeNode[], depth: number) => {
       for (const n of nodes) {
         if (excluded.has(n.portfolio.id)) continue;
-        out.push({ id: n.portfolio.id, label: `${'    '.repeat(depth)}${n.portfolio.name}` });
+        out.push({ id: n.portfolio.id, label: `${depth === 0 ? '' : `${'>'.repeat(depth)} `}${n.portfolio.name}` });
         walk(n.children, depth + 1);
       }
     };
@@ -171,31 +182,14 @@ export default function PortfoliosPage() {
       <ul className="tree">
         {nodes.map(({ portfolio: p, children }) => (
           <li key={p.id}>
-            <div className="tree-row">
+            <div className={`tree-row selectable${p.id === selectedId ? ' selected' : ''}`}
+                 role="button" tabIndex={0} aria-pressed={p.id === selectedId}
+                 onClick={() => setSelectedId(p.id)}
+                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelectedId(p.id); } }}>
               <span className="tree-name">
                 <strong>{p.name}</strong>
                 {p.description && <span className="muted"> — {p.description}</span>}
                 {!p.active && <span className="badge">Inactive</span>}
-              </span>
-              <span className="tree-actions">
-                <button type="button" className="icon-btn" onClick={() => openAdd(p.id)}
-                        title="Add a sub-portfolio" aria-label={`Add a sub-portfolio to ${p.name}`}>
-                  <PlusIcon />
-                </button>
-                <button type="button" className="icon-btn" onClick={() => openMove(p)}
-                        title="Move portfolio" aria-label={`Move ${p.name}`}>
-                  <MoveIcon />
-                </button>
-                <button type="button" className="icon-btn" onClick={() => openEdit(p)}
-                        title="Edit portfolio details" aria-label={`Edit details of ${p.name}`}>
-                  <PencilIcon />
-                </button>
-                {/* a portfolio with sub-portfolios cannot be deleted until they are */}
-                <button type="button" className="icon-btn danger" disabled={children.length > 0}
-                        onClick={() => { setActionError(null); setConfirmDelete(p.id); }}
-                        title="Delete portfolio" aria-label={`Delete ${p.name}`}>
-                  <BinIcon />
-                </button>
               </span>
             </div>
             {children.length > 0 && renderNodes(children)}
@@ -207,23 +201,32 @@ export default function PortfoliosPage() {
 
   const parentName = form && form.parentId !== '' ? findNode(Number(form.parentId))?.portfolio.name : undefined;
   const formHeading = form?.editing ? 'Edit portfolio'
-    : parentName !== undefined ? `New ${parentName} Portfolio` : 'New Portfolio (top-level)';
+    : `New Portfolio under ${parentName ?? ''}`;
 
   return (
-    <Card title="Portfolios" subtitle="Your portfolios, with any sub-portfolios nested beneath them." wide>
+    <Card title="Portfolios" subtitle="Select a portfolio, then use the buttons below to add a sub-portfolio, or to move, edit or delete it." wide>
       <FormError message={loadError} />
       <FormError message={actionError} />
 
-      {portfolios && portfolios.length === 0 && !form && <p className="muted">You have no portfolios yet.</p>}
       {portfolios && portfolios.length > 0 && renderNodes(tree)}
+
+      {!form && !moving && (
+        <div className="tree-buttons">
+          <button className="btn" type="button" disabled={!selected || !selected.active} onClick={() => selected && openAdd(selected.id)}>Add</button>
+          <button className="btn secondary" type="button" disabled={!selected || isRoot} onClick={() => selected && openMove(selected)}>Move</button>
+          <button className="btn secondary" type="button" disabled={!selected || isRoot} onClick={() => selected && openEdit(selected)}>Edit</button>
+          {/* a portfolio with sub-portfolios cannot be deleted until they are */}
+          <button className="btn danger" type="button" disabled={!selected || isRoot || (findNode(selected.id)?.children.length ?? 0) > 0}
+                  onClick={() => { if (selected) { setActionError(null); setConfirmDelete(selected.id); } }}>Delete</button>
+        </div>
+      )}
 
       {moving ? (
         <form onSubmit={onMove} className="panel">
           <h2>Move {moving.portfolio.name}</h2>
           <label htmlFor="p-new-parent">New Parent Portfolio</label>
-          <select id="p-new-parent" value={moving.parentId} autoFocus
+          <select id="p-new-parent" value={moving.parentId} autoFocus required
                   onChange={(e) => setMoving({ ...moving, parentId: e.target.value })}>
-            <option value="">Top Level</option>
             {moveOptions.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
           </select>
           <FormError message={formError} />
@@ -237,7 +240,7 @@ export default function PortfoliosPage() {
                  onChange={(v) => setForm({ ...form, name: v })} />
           <Field label="Description (optional)" id="p-description" value={form.description} maxLength={200}
                  onChange={(v) => setForm({ ...form, description: v })} />
-          {/* the parent is chosen by the + button when adding, and changed with Move */}
+          {/* the parent is the row selected when Add was clicked, and changed with Move */}
           <label className="check">
             <input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />
             Active
@@ -246,9 +249,7 @@ export default function PortfoliosPage() {
           <button className="btn" type="submit" disabled={saving}>{saving ? 'Please wait…' : 'Save'}</button>
           <button className="btn secondary" type="button" onClick={() => setForm(null)}>Cancel</button>
         </form>
-      ) : (
-        <button className="btn" type="button" onClick={() => openAdd(null)}>Add portfolio</button>
-      )}
+      ) : null}
 
       <ConfirmDialog
         open={confirmDelete !== null}

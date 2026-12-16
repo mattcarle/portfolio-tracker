@@ -1,5 +1,6 @@
 package org.example.portfoliotracker.auth;
 
+import org.example.portfoliotracker.portfolios.PortfolioService;
 import org.example.portfoliotracker.user.AppUser;
 import org.example.portfoliotracker.user.AppUserRepository;
 import org.example.portfoliotracker.user.Role;
@@ -20,7 +21,10 @@ public class SetupService {
     /** Once users exist, setup can never be required again, so stop querying. */
     private final AtomicBoolean setupDone = new AtomicBoolean(false);
 
-    public SetupService(AppUserRepository users, PasswordEncoder encoder) {
+    private final PortfolioService portfolios;
+
+    public SetupService(AppUserRepository users, PasswordEncoder encoder, PortfolioService portfolios) {
+        this.portfolios = portfolios;
         this.users = users;
         this.encoder = encoder;
     }
@@ -42,7 +46,8 @@ public class SetupService {
             throw new IllegalStateException("Setup has already been completed");
         }
         // The unique index on username also guards against two concurrent setups.
-        users.saveAndFlush(new AppUser(ADMIN_USERNAME, null, "Administrator", null,
+        AppUser admin = users.saveAndFlush(new AppUser(ADMIN_USERNAME, null, "Administrator", null,
                 encoder.encode(rawPassword), Role.ADMIN, true));
+        portfolios.createRoot(admin.getId());
     }
 }

@@ -92,7 +92,7 @@ public interface TransactionRepository extends JpaRepository<PortfolioTransactio
             WITH RECURSIVE tree(id) AS (
                 SELECT id FROM portfolio WHERE id = :portfolioId
                 UNION ALL
-                SELECT c.id FROM portfolio c JOIN tree t ON c.parent_id = t.id)
+                SELECT c.id FROM portfolio c JOIN tree t ON c.parent_id = t.id WHERE c.is_active)
             SELECT t.id AS "id", t.portfolio_id AS "portfolioId", p.name AS "portfolioName", t.date AS "date",
                    t.type AS "type", t.cash_amount AS "cashAmount", t.currency AS "currency",
                    t.running_balance AS "runningBalance", t.description AS "description"

@@ -74,7 +74,7 @@ public class HoldingService {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "versusDate must be earlier than asOfDate.");
             }
         }
-        portfolios.get(username, portfolioId);   // 404 unless it belongs to the user
+        portfolios.getActive(username, portfolioId);   // 404 unless it belongs to the user
         List<HoldingRepository.HoldingRow> all = holdings.findUnderPortfolio(portfolioId);   // one recursive query
         List<HoldingRepository.HoldingRow> rows = asOfDate == null ? all : all.stream()
                 .filter(h -> !asOfDate.isBefore(h.getFromDate()) && (h.getToDate() == null || asOfDate.isBefore(h.getToDate())))

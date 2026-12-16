@@ -162,3 +162,10 @@ databaseChangeLog:
       changes:
         - sqlFile:
             path: db/changelog/019-transfer-types.sql
+
+  - changeSet:
+      id: 020-all-portfolio
+      author: portfolio-tracker
+      changes:
+        - sqlFile:
+            path: db/changelog/020-all-portfolio.sql

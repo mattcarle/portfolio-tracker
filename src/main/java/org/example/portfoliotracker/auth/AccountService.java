@@ -1,6 +1,7 @@
 package org.example.portfoliotracker.auth;
 
 import org.example.portfoliotracker.config.AppProperties;
+import org.example.portfoliotracker.portfolios.PortfolioService;
 import org.example.portfoliotracker.user.AppUser;
 import org.example.portfoliotracker.user.AppUserRepository;
 import org.example.portfoliotracker.user.Role;
@@ -22,9 +23,11 @@ public class AccountService {
     private final PasswordEncoder encoder;
     private final ApplicationEventPublisher events;
     private final AppProperties props;
+    private final PortfolioService portfolios;
 
     public AccountService(AppUserRepository users, AuthTokenService tokens, PasswordEncoder encoder,
-                          ApplicationEventPublisher events, AppProperties props) {
+                          ApplicationEventPublisher events, AppProperties props, PortfolioService portfolios) {
+        this.portfolios = portfolios;
         this.users = users;
         this.tokens = tokens;
         this.encoder = encoder;
@@ -54,6 +57,7 @@ public class AccountService {
 
         AppUser user = users.saveAndFlush(
                 new AppUser(address, address, null, null, encoder.encode(rawPassword), Role.USER, false));
+        portfolios.createRoot(user.getId());
         sendVerification(user);
     }
 

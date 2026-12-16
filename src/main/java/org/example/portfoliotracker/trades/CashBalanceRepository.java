@@ -45,7 +45,7 @@ public interface CashBalanceRepository extends JpaRepository<CashBalance, Long> 
             WITH RECURSIVE tree(id) AS (
                 SELECT id FROM portfolio WHERE id = :portfolioId
                 UNION ALL
-                SELECT c.id FROM portfolio c JOIN tree t ON c.parent_id = t.id)
+                SELECT c.id FROM portfolio c JOIN tree t ON c.parent_id = t.id WHERE c.is_active)
             SELECT b.portfolio_id AS "portfolioId", p.name AS "portfolioName", b.as_of_date AS "asOfDate",
                    b.balance AS "balance", b.currency AS "currency"
             FROM cash_balance b

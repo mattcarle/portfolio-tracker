@@ -18,6 +18,9 @@ import java.util.stream.Collectors;
 @Transactional
 public class PortfolioService {
 
+    /** Name of each user's top-level portfolio, the one that contains all the others. */
+    public static final String ROOT_NAME = "All";
+
     private final PortfolioRepository portfolios;
     private final AppUserRepository users;
 
@@ -36,15 +39,47 @@ public class PortfolioService {
         return PortfolioDto.from(find(userId(username), id));
     }
 
-    /** Loads one of the user's portfolios and locks it until the surrounding transaction ends (404 if not theirs). */
+    /**
+     * Like {@link #get}, but 400 if the portfolio is inactive (or inside one that is): an inactive portfolio's
+     * holdings, cash and transactions are not shown or counted.
+     */
+    @Transactional(readOnly = true)
+    public PortfolioDto getActive(String username, long id) {
+        long userId = userId(username);
+        Portfolio p = find(userId, id);
+        requireActive(userId, p);
+        return PortfolioDto.from(p);
+    }
+
+    /**
+     * Loads one of the user's portfolios to change what it holds, and locks it until the surrounding transaction
+     * ends (404 if not theirs; 400 for the "All" portfolio, which cannot hold anything directly, or an inactive one).
+     */
     public Portfolio lockOwned(String username, long id) {
-        return portfolios.findByIdAndUserIdForUpdate(id, userId(username))
+        long userId = userId(username);
+        Portfolio p = portfolios.findByIdAndUserIdForUpdate(id, userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Portfolio not found."));
+        if (p.getParentId() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Nothing can be added to the \"" + p.getName() + "\" portfolio directly. Choose a sub-portfolio.");
+        }
+        requireActive(userId, p);
+        return p;
+    }
+
+    /** Creates the top-level "All" portfolio for a new user. */
+    public void createRoot(long userId) {
+        portfolios.save(new Portfolio(userId, null, ROOT_NAME, null, true));
     }
 
     public PortfolioDto create(String username, PortfolioRequest req) {
         long userId = userId(username);
+        if (req.parentId() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "A new portfolio must be inside another portfolio. Only \"" + ROOT_NAME + "\" is top level.");
+        }
         requireOwnParent(userId, req.parentId());
+        requireActive(userId, find(userId, req.parentId()));
         Portfolio p = new Portfolio(userId, req.parentId(), req.name().trim(), description(req), active(req));
         return PortfolioDto.from(portfolios.save(p));
     }
@@ -52,8 +87,15 @@ public class PortfolioService {
     public PortfolioDto update(String username, long id, PortfolioRequest req) {
         long userId = userId(username);
         Portfolio p = find(userId, id);
+        requireNotRoot(p, "edited or moved");
+        if (req.parentId() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A portfolio cannot be made top level.");
+        }
         requireOwnParent(userId, req.parentId());
-        if (req.parentId() != null && isSelfOrDescendant(userId, id, req.parentId())) {
+        if (!req.parentId().equals(p.getParentId())) {   // only a move needs an active new parent
+            requireActive(userId, find(userId, req.parentId()));
+        }
+        if (isSelfOrDescendant(userId, id, req.parentId())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "A portfolio cannot be moved under itself or one of its own sub-portfolios.");
         }
@@ -63,6 +105,7 @@ public class PortfolioService {
 
     public void delete(String username, long id) {
         Portfolio p = find(userId(username), id);
+        requireNotRoot(p, "deleted");
         if (portfolios.existsByParentId(id)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "This portfolio has sub-portfolios. Delete or move them first.");
@@ -78,6 +121,26 @@ public class PortfolioService {
     private Portfolio find(long userId, long id) {
         return portfolios.findByIdAndUserId(id, userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Portfolio not found."));
+    }
+
+    /** 400 if the portfolio, or any portfolio above it, is inactive. */
+    private void requireActive(long userId, Portfolio p) {
+        Map<Long, Portfolio> byId = portfolios.findByUserIdOrderByNameAsc(userId).stream()
+                .collect(Collectors.toMap(Portfolio::getId, Function.identity()));
+        Set<Long> seen = new HashSet<>();
+        for (Portfolio cur = p; cur != null && seen.add(cur.getId()); cur = cur.getParentId() == null ? null : byId.get(cur.getParentId())) {
+            if (!cur.isActive()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "The \"" + cur.getName() + "\" portfolio is inactive.");
+            }
+        }
+    }
+
+    private static void requireNotRoot(Portfolio p, String action) {
+        if (p.getParentId() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "The \"" + p.getName() + "\" portfolio cannot be " + action + ".");
+        }
     }
 
     private void requireOwnParent(long userId, Long parentId) {

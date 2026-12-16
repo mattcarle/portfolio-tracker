@@ -30,7 +30,7 @@ class TransferServiceTest extends DatabaseTestSupport {
     void setUp() {
         var user = newUser(owner);
         from = newPortfolio(user);
-        to = portfolios.save(new Portfolio(user.getId(), null, "Second", null, true)).getId();
+        to = newPortfolio(user, "Second");
         deposit(from, "2026-03-01", "100");
     }
 

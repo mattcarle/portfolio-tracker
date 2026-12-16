@@ -56,7 +56,7 @@ public class TransactionService {
      * portfolio is not the user's). Without a currency, the one of the portfolio's latest transaction is used.
      */
     public TransactionListDto list(String username, long portfolioId, String currency) {
-        portfolios.get(username, portfolioId);
+        portfolios.getActive(username, portfolioId);
         List<String> currencies = transactions.findCurrencies(portfolioId).stream().map(String::trim).toList();
         String selected = currency == null || currency.isBlank() ? (currencies.isEmpty() ? null : currencies.get(0))
                 : currency.trim().toUpperCase(Locale.ROOT);
@@ -171,7 +171,7 @@ public class TransactionService {
      */
     @Transactional
     public void delete(String username, long portfolioId, long id) {
-        portfolios.get(username, portfolioId);   // 404 unless the portfolio is the user's
+        portfolios.getActive(username, portfolioId);   // 404 unless the portfolio is the user's
         PortfolioTransaction first = find(portfolioId, id);
         PortfolioTransaction other = first.getLinkedTransactionId() == null ? null
                 : transactions.findById(first.getLinkedTransactionId()).orElse(null);

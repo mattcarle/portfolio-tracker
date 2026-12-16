@@ -148,7 +148,9 @@ export default function TransactionsPage() {
 
   // transactions belong to the portfolios that hold securities: those with no sub-portfolios
   const hasSubPortfolios = selected !== null && childrenOf.has(selected.id);
-  const portfolioId = selected !== null && !hasSubPortfolios ? selected.id : null;
+  // the top-level "All" portfolio (the one with no parent) cannot have transactions added to it directly
+  const isAll = selected !== null && selected.parentId === null;
+  const portfolioId = selected !== null && !hasSubPortfolios && !isAll ? selected.id : null;
 
   // another portfolio has been chosen in the nav bar
   useEffect(() => {
@@ -649,7 +651,13 @@ export default function TransactionsPage() {
           You have no portfolios to record transactions in. <Link to="/portfolios">Create one</Link> first.
         </p>
       )}
-      {ready && selected !== null && hasSubPortfolios && (
+      {ready && isAll && (
+        <p className="muted">
+          Transactions cannot be added directly to the <strong>{selected.name}</strong> portfolio. Choose another
+          portfolio from the Portfolio drop-down above.
+        </p>
+      )}
+      {ready && selected !== null && !isAll && hasSubPortfolios && (
         <p className="muted">
           <strong>{selected.name}</strong> has sub-portfolios. Transactions are recorded in a portfolio with no
           sub-portfolios: choose one from the Portfolio drop-down above.

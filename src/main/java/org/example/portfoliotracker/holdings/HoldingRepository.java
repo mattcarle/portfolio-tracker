@@ -50,7 +50,7 @@ public interface HoldingRepository extends JpaRepository<Holding, Long> {
             WITH RECURSIVE tree(id) AS (
                 SELECT id FROM portfolio WHERE id = :portfolioId
                 UNION ALL
-                SELECT c.id FROM portfolio c JOIN tree t ON c.parent_id = t.id)
+                SELECT c.id FROM portfolio c JOIN tree t ON c.parent_id = t.id WHERE c.is_active)
             SELECT h.id AS "id", h.portfolio_id AS "portfolioId", p.name AS "portfolioName",
                    h.security_id AS "securityId", h.from_date AS "fromDate", h.to_date AS "toDate",
                    h.quantity AS "quantity"

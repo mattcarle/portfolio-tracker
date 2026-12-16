@@ -64,7 +64,15 @@ public abstract class DatabaseTestSupport {
     }
 
     protected long newPortfolio(AppUser owner) {
-        return portfolios.save(new Portfolio(owner.getId(), null, "Test portfolio", null, true)).getId();
+        return newPortfolio(owner, "Test portfolio");
+    }
+
+    /** A portfolio inside the user's "All" portfolio, which is created first if the user has none. */
+    protected long newPortfolio(AppUser owner, String name) {
+        long root = portfolios.findByUserIdOrderByNameAsc(owner.getId()).stream()
+                .filter(p -> p.getParentId() == null).findFirst()
+                .orElseGet(() -> portfolios.save(new Portfolio(owner.getId(), null, "All", null, true))).getId();
+        return portfolios.save(new Portfolio(owner.getId(), root, name, null, true)).getId();
     }
 
     /** A stock on the watchlist; currency may be null. */

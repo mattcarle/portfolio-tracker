@@ -7,6 +7,20 @@ export interface Entry {
   path: string;
 }
 
+/**
+ * The portfolios that are in use: those that are active and have no inactive portfolio above them. An inactive
+ * portfolio and everything inside it is hidden from the drop-downs and left out of the holdings and totals.
+ */
+export function activePortfolios(portfolios: Portfolio[]): Portfolio[] {
+  const byId = new Map(portfolios.map((p) => [p.id, p]));
+  const inUse = (p: Portfolio, seen = new Set<number>()): boolean => {
+    if (!p.active || seen.has(p.id)) return false;
+    const parent = p.parentId === null ? undefined : byId.get(p.parentId);
+    return parent === undefined || inUse(parent, seen.add(p.id));
+  };
+  return portfolios.filter((p) => inUse(p));
+}
+
 /** The portfolios depth first, by name within each parent (a portfolio whose parent is missing counts as top level). */
 export function hierarchy(portfolios: Portfolio[]) {
   const ids = new Set(portfolios.map((p) => p.id));
@@ -30,6 +44,15 @@ export function hierarchy(portfolios: Portfolio[]) {
 /** The option text for a portfolio in a drop-down: its name after those of its parents, e.g. "Pensions - SIPP". */
 export function portfolioLabel({ portfolio, path }: Entry): string {
   return `${path}${portfolio.active ? '' : ' (inactive)'}`;
+}
+
+/**
+ * The option text for a portfolio in the nav bar drop-down: just its own name, after one ">" for each level it is
+ * below the top (so "Root", "> Level 1", ">> Level 2").
+ */
+export function indentedLabel({ portfolio, depth }: Entry): string {
+  const prefix = depth === 0 ? '' : `${'>'.repeat(depth)} `;
+  return `${prefix}${portfolio.name}${portfolio.active ? '' : ' (inactive)'}`;
 }
 
 const SELECTED_KEY = 'selectedPortfolioId';

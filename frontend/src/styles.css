@@ -310,3 +310,16 @@ table.holdings th.sortable button:hover, table.holdings th.sortable button:focus
 .holding-card { background:var(--card-holding); }
 .holding-card.hc-total { background:var(--card-total); }
 .holding-card.hc-grand { background:#12315c; }
+.tree-row.selectable { cursor:pointer; padding-left:6px; padding-right:6px; }
+.tree-row.selectable:hover { background:#f1f4f7; }
+.tree-row.selected, .tree-row.selected:hover { background:#e4e9ef; }
+@media (prefers-color-scheme: dark) {
+  .tree-row.selectable:hover { background:#222d38; }
+  .tree-row.selected, .tree-row.selected:hover { background:#2f3c4a; }
+}
+.tree-buttons { display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; margin-top:24px; }
+.tree-buttons .btn { margin-top:0; width:100%; }
+@media (max-width: 600px) {
+  .tree-buttons { grid-template-columns:repeat(4, 1fr); gap:6px; }
+  .tree-buttons .btn { padding:6px 10px; font-size:.85rem; border-radius:6px; }
+}

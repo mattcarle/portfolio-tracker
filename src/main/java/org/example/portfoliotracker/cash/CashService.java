@@ -99,7 +99,7 @@ public class CashService {
     /** As {@link #summary(String, long)}, but with the balances in force on {@code asOfDate} (null: the latest). */
     @Transactional(readOnly = true)
     public CashSummaryDto summary(String username, long portfolioId, LocalDate asOfDate) {
-        portfolios.get(username, portfolioId);
+        portfolios.getActive(username, portfolioId);
         LocalDate asOf = asOfDate == null ? LocalDate.of(9999, 12, 31) : asOfDate;
         List<CashSummaryDto.Balance> balances = cashBalances.findUnderPortfolioAsOf(portfolioId, asOf).stream()
                 .map(b -> new CashSummaryDto.Balance(b.getPortfolioId(), b.getPortfolioName(), b.getAsOfDate(),
