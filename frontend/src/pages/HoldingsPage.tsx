@@ -866,7 +866,7 @@ export default function HoldingsPage() {
   return (
     <main className="page">
       <div className="page-head">
-        <h1>Portfolio Overview</h1>
+        <h1>Overview</h1>
         <div className="view-toggle" role="group" aria-label="View">
           <button type="button" className="icon-btn" title="Table view" aria-label="Table view"
                   aria-pressed={view === 'table'} onClick={() => setView('table')}>

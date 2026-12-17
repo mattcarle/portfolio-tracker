@@ -13,7 +13,7 @@ body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-u
 .app { min-height:100vh; display:flex; flex-direction:column; }
 .navbar { background:var(--card); border-bottom:1px solid var(--line); box-shadow:0 1px 4px rgba(0,0,0,.08); }
 .navbar nav { max-width:1100px; margin:0 auto; padding:0 16px; display:flex; flex-wrap:wrap; align-items:stretch; gap:4px; }
-.navbar .brand { font-weight:700; padding:12px 16px 12px 0; }
+.navbar .brand { font-weight:700; font-size:1.2em; padding:12px 16px 12px 0; }
 .navbar a, .navbar .nav-logout { padding:12px 14px; color:var(--text); text-decoration:none; font:inherit;
                                  border:0; border-bottom:3px solid transparent; background:none; cursor:pointer; }
 .navbar a:hover, .navbar .nav-logout:hover, .navbar a:focus-visible, .navbar .nav-logout:focus-visible { color:var(--accent); }
