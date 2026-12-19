@@ -53,7 +53,7 @@ spring:
         default_schema: app
 
 server:
-  port: 8080
+  port: ${SERVER_PORT:8083}
   # HTTPS only. Dev uses the self-signed certificate in ./certs (git-ignored); in production set
   # SSL_KEYSTORE (e.g. file:/etc/ssl/app.p12) and SSL_KEYSTORE_PASSWORD, or terminate TLS at a proxy
   # and set SSL_ENABLED=false.
@@ -78,7 +78,7 @@ app:
   base-path: ${APP_BASE_PATH:/}
   # Public URL of the web UI; used to build the links in emails. The default is the Vite dev
   # server; in production set APP_BASE_URL to the app's real address, including its path prefix.
-  base-url: ${APP_BASE_URL:https://localhost:5173}
+  base-url: ${APP_BASE_URL:https://localhost:5176}
   auth:
     verification-token-ttl: 24h
     reset-token-ttl: 1h

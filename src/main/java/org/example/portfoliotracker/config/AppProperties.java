@@ -7,7 +7,7 @@ import java.time.Duration;
 
 @ConfigurationProperties(prefix = "app")
 public record AppProperties(
-        @DefaultValue("https://localhost:8080") String baseUrl,
+        @DefaultValue("https://localhost:5176") String baseUrl,
         @DefaultValue Auth auth,
         @DefaultValue Mail mail) {
 
