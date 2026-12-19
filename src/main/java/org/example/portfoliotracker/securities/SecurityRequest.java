@@ -7,7 +7,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import org.example.portfoliotracker.securities.SecurityResult.Identifiers;
 
-/** Body for creating or replacing a security. {@code active} defaults to true and {@code priceDivisor} to 1 when omitted; priceDivisor is 1 or 100. */
+/** Body for creating or replacing a security. {@code preferredSource} (YAHOO or FT) keeps the current one when omitted (YAHOO for a new security), {@code active} defaults to true and {@code priceDivisor} to 1 when omitted; priceDivisor is 1 or 100. */
 public record SecurityRequest(
         @NotBlank @Size(max = 255) String name,
         @NotNull SecurityType type,
@@ -15,5 +15,6 @@ public record SecurityRequest(
         @Size(max = 50) String exchange,
         Integer priceDivisor,
         Boolean active,
+        @Pattern(regexp = "YAHOO|FT", message = "must be YAHOO or FT") String preferredSource,
         @NotNull @Valid Identifiers identifiers) {
 }

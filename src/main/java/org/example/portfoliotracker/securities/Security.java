@@ -42,6 +42,10 @@ public class Security {
     @Column(name = "price_divisor", nullable = false)
     private short priceDivisor = 1;
 
+    /** The price source preferred for valuing this security: Price.SOURCE_YAHOO or Price.SOURCE_FT. */
+    @Column(name = "preferred_source", nullable = false, length = 10)
+    private String preferredSource = Price.SOURCE_YAHOO;
+
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
 
@@ -90,5 +94,7 @@ public class Security {
     public String getExchange() { return exchange; }
     public int getPriceDivisor() { return priceDivisor; }
     public boolean isActive() { return active; }
+    public String getPreferredSource() { return preferredSource; }
+    public void setPreferredSource(String preferredSource) { this.preferredSource = preferredSource; }
     public List<Identifier> getIdentifiers() { return identifiers; }
 }

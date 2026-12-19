@@ -12,7 +12,7 @@ class SecurityFtSymbolTest extends DatabaseTestSupport {
     @Autowired SecurityService service;
 
     SecurityRequest request(String ftSymbol) {
-        return new SecurityRequest("Vanguard ETF", SecurityType.ETF, "GBP", "London", 1, true,
+        return new SecurityRequest("Vanguard ETF", SecurityType.ETF, "GBP", "London", 1, true, null,
                 new Identifiers("VALL.L", null, null, null, ftSymbol));
     }
 

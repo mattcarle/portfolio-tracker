@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { api, type FxPair, type FtQuote, type Security, type SecurityResult } from '../api';
+import { api, type FxPair, type FtQuote, type PriceSourceName, type Security, type SecurityResult } from '../api';
 import { Card, Field, FormError, SubmitButton } from '../components/ui';
 import { localeDate } from '../dates';
 import FtMatchDialog from '../components/FtMatchDialog';
@@ -59,6 +59,20 @@ export default function SecurityLookupPage() {
     }
   }
 
+  /** Sets the price source a tracked security is valued from. */
+  async function setPreferredSource(s: Security, preferredSource: PriceSourceName) {
+    setWatchlistError(null);
+    try {
+      const updated = await api.updateSecurity(s.id, {
+        name: s.name, type: s.type, currency: s.currency, exchange: s.exchange, priceDivisor: s.priceDivisor,
+        active: s.active, preferredSource, identifiers: s.identifiers,
+      });
+      setWatchlist((prev) => prev && prev.map((x) => (x.id === updated.id ? updated : x)));
+    } catch (err) {
+      setWatchlistError(err instanceof Error ? err.message : 'Could not set the preferred price source.');
+    }
+  }
+
   /** Gives a tracked security the FT symbol chosen (and the ISIN FT shows for it, if it has none). */
   async function setFtSymbol(s: Security, ftSymbol: string, isin: string | null) {
     setWatchlistError(null);
@@ -71,6 +85,16 @@ export default function SecurityLookupPage() {
     } catch (err) {
       setWatchlistError(err instanceof Error ? err.message : 'Could not set the FT symbol.');
     }
+  }
+
+  function sourceSelect(s: Security) {
+    return (
+      <select value={s.preferredSource} aria-label={`Preferred price source for ${s.name}`}
+              onChange={(e) => void setPreferredSource(s, e.target.value as PriceSourceName)}>
+        <option value="YAHOO">Yahoo</option>
+        <option value="FT">FT</option>
+      </select>
+    );
   }
 
   const loadPairs = useCallback(async () => {
@@ -231,6 +255,7 @@ export default function SecurityLookupPage() {
                   </div>
                   <div><dt>Yahoo prices</dt><dd>{s.prices.yahooCount.toLocaleString()}</dd></div>
                   <div><dt>FT prices</dt><dd>{s.prices.ftCount.toLocaleString()}</dd></div>
+                  <div><dt>Preferred source</dt><dd>{sourceSelect(s)}</dd></div>
                 </dl>
                 <button type="button" className="btn secondary form-submit in-card tc-find"
                         aria-label={`Find ${s.name} on FT`} onClick={() => setFindingOnFt(s)}>
@@ -243,7 +268,7 @@ export default function SecurityLookupPage() {
           <table>
             <thead>
               <tr><th>Name</th><th>Symbol</th><th>ISIN</th><th>FT Symbol</th><th>Type</th><th>Currency</th>
-                <th>Prices From</th><th>Prices To</th><th className="num">Yahoo</th><th className="num">FT</th>
+                <th>Prices From</th><th>Prices To</th><th className="num">Yahoo</th><th className="num">FT</th><th>Preferred Source</th>
                 <th aria-label="Find on FT" /></tr>
             </thead>
             <tbody>
@@ -259,6 +284,7 @@ export default function SecurityLookupPage() {
                   <td>{s.prices.toDate ? localeDate(s.prices.toDate) : '—'}</td>
                   <td className="num">{s.prices.yahooCount.toLocaleString()}</td>
                   <td className="num">{s.prices.ftCount.toLocaleString()}</td>
+                  <td>{sourceSelect(s)}</td>
                   <td>
                     <button type="button" className="btn secondary form-submit in-card" style={{ minWidth: 0, whiteSpace: 'nowrap' }}
                             aria-label={`Find ${s.name} on FT`} onClick={() => setFindingOnFt(s)}>

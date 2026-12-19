@@ -39,14 +39,15 @@ public class PriceService {
 
     /**
      * Closing prices for the dates from..to inclusive (use the same date twice for a single day): for each day the
-     * Yahoo price if it has one, otherwise the FT price, each with its source. Days without trading are absent, so
+     * price from the security's preferred source if it has one, otherwise the other's, each with its source. Days without trading are absent, so
      * a single non-trading day gives an empty list. Throws RestClientException if Yahoo cannot be reached.
      */
     public SecurityPricesDto closingPrices(long securityId, LocalDate from, LocalDate to) {
         SecurityPricesDto all = allClosingPrices(securityId, from, to);
+        String preferred = securities.findById(securityId).map(Security::getPreferredSource).orElse(Price.SOURCE_YAHOO);
         TreeMap<LocalDate, PriceDto> byDate = new TreeMap<>();
         for (PriceDto p : all.prices()) {
-            byDate.merge(p.date(), p, (a, b) -> Price.SOURCE_YAHOO.equals(a.source()) ? a : b);
+            byDate.merge(p.date(), p, (a, b) -> preferred.equals(a.source()) ? a : b);
         }
         return new SecurityPricesDto(all.securityId(), all.symbol(), all.currency(), all.priceDivisor(),
                 new ArrayList<>(byDate.values()));

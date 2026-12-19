@@ -66,6 +66,8 @@ export interface Security {
   exchange: string | null;
   priceDivisor: number;
   active: boolean;
+  /** the source whose price is used for valuing when both have one for a date */
+  preferredSource: PriceSourceName;
   identifiers: SecurityIdentifiers;
   /** the price table's coverage of the security */
   prices: PriceData;
@@ -78,7 +80,9 @@ export interface PriceData {
   ftCount: number;
 }
 
-export type SecurityInput = Omit<Security, 'id' | 'active' | 'prices'> & { active?: boolean };
+export type PriceSourceName = 'YAHOO' | 'FT';
+
+export type SecurityInput = Omit<Security, 'id' | 'active' | 'prices' | 'preferredSource'> & { active?: boolean; preferredSource?: PriceSourceName };
 
 export interface Portfolio {
   id: number;

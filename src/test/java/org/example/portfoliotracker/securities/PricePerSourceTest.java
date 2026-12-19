@@ -53,4 +53,21 @@ class PricePerSourceTest extends DatabaseTestSupport {
         Price both = priceRepository.findLatestOnOrBefore(List.of(fund.getId()), day("2026-11-30")).get(0);
         assertThat(both.getSource()).isEqualTo("YAHOO");
     }
+
+    @Test
+    void readersPreferTheSecuritysPreferredSourceAndFallBackToTheOther() {
+        Security fund = newSecurity("Fund", "GBP");
+        fund.setPreferredSource(Price.SOURCE_FT);
+        securities.save(fund);
+        priceRepository.saveAll(List.of(
+                new Price(fund.getId(), day("2026-11-30"), new BigDecimal("1.2345"), Price.SOURCE_YAHOO),
+                new Price(fund.getId(), day("2026-11-30"), new BigDecimal("1.23"), Price.SOURCE_FT),
+                new Price(fund.getId(), day("2026-11-29"), new BigDecimal("1.10"), Price.SOURCE_YAHOO)));
+
+        Price both = priceRepository.findLatestOnOrBefore(List.of(fund.getId()), day("2026-11-30")).get(0);
+        assertThat(both.getSource()).isEqualTo("FT");
+        // the day before has only Yahoo's price, which is used as the fallback
+        Price previous = priceRepository.findPreviousBefore(List.of(fund.getId()), day("2026-11-30")).get(0);
+        assertThat(previous.getSource()).isEqualTo("YAHOO");
+    }
 }

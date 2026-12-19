@@ -37,9 +37,10 @@ public interface PriceRepository extends JpaRepository<Price, Long> {
     @Query(STATS + "where p.securityId = :securityId group by p.securityId")
     List<PriceStats> findStatsFor(@Param("securityId") Long securityId);
 
-    /** The price of a date: Yahoo's if the date has one, otherwise FT's (for a query on alias p). */
-    String PREFERRED = "(p.source = 'YAHOO' or not exists (select 1 from Price y where y.securityId = p.securityId "
-            + "and y.date = p.date and y.source = 'YAHOO'))";
+    /** The price of a date: the security's preferred source's if the date has one, otherwise the other's (for a query on alias p). */
+    String PREFERRED = "(p.source = (select s.preferredSource from Security s where s.id = p.securityId) "
+            + "or not exists (select 1 from Price y, Security s where y.securityId = p.securityId and s.id = p.securityId "
+            + "and y.date = p.date and y.source = s.preferredSource))";
 
     /** The date of the latest price a source has for the security; null if it has none. */
     @Query("select max(p.date) from Price p where p.securityId = :securityId and p.source = :source")

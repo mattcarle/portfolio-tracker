@@ -169,3 +169,10 @@ databaseChangeLog:
       changes:
         - sqlFile:
             path: db/changelog/020-all-portfolio.sql
+
+  - changeSet:
+      id: 021-security-preferred-source
+      author: portfolio-tracker
+      changes:
+        - sqlFile:
+            path: db/changelog/021-security-preferred-source.sql
