@@ -307,11 +307,13 @@ table.holdings th.sortable button:hover, table.holdings th.sortable button:focus
 .hc-grand .ccy { color:#b8c7dc; }
 
 /* mobile cards: the holding cards and the per-currency total card are different greys */
-:root { --card-holding:#e1e5ea; --card-total:#f7f8fa; }
-@media (prefers-color-scheme: dark) { :root { --card-holding:#232d38; --card-total:#3b4a5c; } }
+:root { --card-total:#f8f9fb; --card-subtotal:#e6e9ee; --card-holding:#b4bbc6; }
+@media (prefers-color-scheme: dark) { :root { --card-total:#4d5f75; --card-subtotal:#394a5d; --card-holding:#1a222b; } }
 .holding-card { background:var(--card-holding); }
 .holding-card.hc-total { background:var(--card-total); }
 .holding-card.hc-grand { background:#12315c; }
+/* a portfolio's sub total card: light grey, same layout as the grand total */
+.holding-card.hc-subtotal { background:var(--card-subtotal); }
 .tree-row.selectable { cursor:pointer; padding-left:6px; padding-right:6px; }
 .tree-row.selectable:hover { background:#f1f4f7; }
 .tree-row.selected, .tree-row.selected:hover { background:#e4e9ef; }

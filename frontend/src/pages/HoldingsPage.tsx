@@ -337,7 +337,7 @@ function Pad({ grouped }: { grouped: boolean }) {
   return grouped ? <><td /><td /></> : <><td /><td /><td /></>;
 }
 
-/** A currency's rows and cash split by portfolio, in order of portfolio name. */
+/** A currency's rows and cash split by portfolio, the portfolio with the largest market value first. */
 function byPortfolio(rows: Row[], cash: CashRow[] | null) {
   const parts = new Map<number, { id: number; name: string; rows: Row[]; cash: CashRow[] | null }>();
   const part = (id: number, name: string) => {
@@ -346,7 +346,13 @@ function byPortfolio(rows: Row[], cash: CashRow[] | null) {
   };
   rows.forEach((r) => part(r.portfolioId, r.portfolioName).rows.push(r));
   (cash ?? []).forEach((c) => part(c.portfolioId, c.portfolioName).cash!.push(c));
-  return [...parts.values()].sort((a, b) => a.name.localeCompare(b.name));
+  // largest portfolio first (by market value, cash included); one with no known value last, ties by name
+  const value = (p: { rows: Row[]; cash: CashRow[] | null }) => sectionTotals(p.rows, p.cash).marketValue;
+  return [...parts.values()].sort((a, b) => {
+    const va = value(a), vb = value(b);
+    if (va === null || vb === null) return va === vb ? a.name.localeCompare(b.name) : va === null ? 1 : -1;
+    return vb - va || a.name.localeCompare(b.name);
+  });
 }
 
 /** The cash rows (one per portfolio, by portfolio name) and the totals of a currency's holdings and cash. */
@@ -560,13 +566,32 @@ function HoldingsCards({ rows, code, title, gainLabel, digits, cash, sort, onSor
         </button>
       </div>
 
-      {grouped ? byPortfolio(sorted, cashRows).map((part) => (
-        <Fragment key={part.id}>
-          <h4 className="hc-portfolio">{part.name}</h4>
-          {part.rows.map(holdingCard)}
-          {part.cash?.map(cashCard)}
-        </Fragment>
-      )) : (
+      {grouped ? byPortfolio(sorted, cashRows).map((part) => {
+        const t = sectionTotals(part.rows, part.cash);
+        return (
+          <Fragment key={part.id}>
+            <h4 className="hc-portfolio">{part.name}</h4>
+            {part.rows.length + (part.cash?.length ?? 0) > 1 && (
+              <article className={`holding-card hc-total hc-subtotal${part.cash !== null ? ' hc-withcash' : ''}`}>
+                <h4>Sub Total {code}</h4>
+                <div className="hc-body">
+                  <dl className="hc-left">
+                    {part.cash !== null && <div className="hc-item"><dt>Cash</dt><dd>{money(plain(part.cash.reduce((n, c) => n + c.amount, 0), digits), code)}</dd></div>}
+                    <div className="hc-item"><dt>Book Value</dt><dd>{money(plain(t.bookValue, digits), code)}</dd></div>
+                  </dl>
+                  <dl className="hc-right">
+                    <div className="hc-item hc-mkt"><dt>{part.cash !== null ? 'Mkt Value (incl. cash)' : 'Mkt Value'}</dt><dd className="hc-big">{money(plain(t.marketValue, digits), code)}</dd></div>
+                    <CardGain label={gainLabel} gain={t.day} digits={digits} code={code} />
+                    <CardGain label="Total Δ" gain={t.total} digits={digits} code={code} />
+                  </dl>
+                </div>
+              </article>
+            )}
+            {part.rows.map(holdingCard)}
+            {part.cash?.map(cashCard)}
+          </Fragment>
+        );
+      }) : (
         <>
           {sorted.map(holdingCard)}
           {cashRows.map(cashCard)}
@@ -825,15 +850,26 @@ export default function HoldingsPage() {
     return () => { stale = true; };
   }, [selectedId, asOf, showCash]);
 
-  // holdings grouped by currency, in order of currency code; a currency with only cash gets a group too
+  // holdings grouped by currency, the largest market value (in the reference currency) first, then by currency code;
+  // a currency with only cash gets a group too
   const groups = useMemo(() => {
     const byCurrency = new Map<string, Row[]>();
     for (const r of toRows(holdings ?? [])) byCurrency.set(r.currency, [...(byCurrency.get(r.currency) ?? []), r]);
     if (holdings !== null && showCash && cash !== null) {
       for (const [code, balances] of cash) if (balances.length > 0 && !byCurrency.has(code)) byCurrency.set(code, []);
     }
-    return [...byCurrency.entries()].sort(([a], [b]) => a.localeCompare(b));
-  }, [holdings, cash, showCash]);
+    // a currency whose value or exchange rate is not known goes last
+    const value = (code: string, rows: Row[]) => {
+      const local = sectionTotals(rows, showCash && cash !== null ? (cash.get(code) ?? []) : null).marketValue;
+      const rate = code === grand?.referenceCurrency ? 1 : grand?.currencies.find((c) => c.currency === code)?.fxRate ?? null;
+      return local === null || rate === null ? null : local * rate;
+    };
+    return [...byCurrency.entries()].sort(([a, ra], [b, rb]) => {
+      const va = value(a, ra), vb = value(b, rb);
+      if (va === null || vb === null) return va === vb ? a.localeCompare(b) : va === null ? 1 : -1;
+      return vb - va || a.localeCompare(b);
+    });
+  }, [holdings, cash, showCash, grand]);
 
   /** Clicking the sorted column reverses it; another column starts ascending by name and descending otherwise. */
   function onSort(code: string, key: SortKey) {
