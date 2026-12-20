@@ -433,8 +433,8 @@ function GrandSummary({ totals, digits, gainLabel, showCash }: { totals: Holding
         <div className="gs-item"><dt>Book Value</dt><dd>{money(plain(bookValue, digits), code)}</dd></div>
       </dl>
       <dl className="gs-mid">
-        {gainItem(gainLabel, day)}
-        {gainItem('Total Δ', total)}
+        {gainItem(gainLabel.replace('Δ', 'Change'), day)}
+        {gainItem('Total Change', total)}
       </dl>
       <dl className="gs-right">
         <div className="gs-item gs-main"><dt>{showCash ? 'Mkt Value (incl. cash)' : 'Mkt Value'}</dt><dd>{money(plain(marketValue, digits), code)}</dd></div>
