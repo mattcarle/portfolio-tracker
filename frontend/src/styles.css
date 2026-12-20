@@ -356,3 +356,20 @@ fieldset.check-list label.check { margin:6px 0 0; }
   .toolbar .check { font-size:.8rem; }
   .toolbar .check input { width:.8rem; height:.8rem; }
 }
+
+/* desktop: the grand total's key figures in large text above the holdings tables, like the mobile Grand Total card
+   (cash and book value left; market value, then the day and total gains, right), against the right of the page */
+.grand-summary { display:flex; justify-content:flex-end; align-items:flex-start; gap:12px 56px; margin:4px 0 20px; text-align:right; }
+.grand-summary dl { margin:0; display:flex; flex-direction:column; gap:10px; }
+.grand-summary .gs-item { display:flex; flex-direction:column; align-items:flex-end; }
+.grand-summary dt { font-size:.85rem; color:var(--muted); }
+.grand-summary dd { margin:0; font-size:1.9rem; font-weight:600; font-variant-numeric:tabular-nums; line-height:1.2; }
+.grand-summary .gs-main dd { font-size:2.8rem; }
+.grand-summary .gs-small { font-size:1rem; font-weight:400; }
+.grand-summary .gain dd { color:var(--ok); }
+.grand-summary .loss dd { color:var(--err); }
+/* the summary sits on dark blue, like the mobile Grand Total card */
+.grand-summary { background:#12315c; color:#f2f6fb; border-radius:10px; padding:16px 24px; }
+.grand-summary dt { color:#b8c7dc; }
+.grand-summary .gain dd { color:#7ee787; }
+.grand-summary .loss dd { color:#ff9b93; }

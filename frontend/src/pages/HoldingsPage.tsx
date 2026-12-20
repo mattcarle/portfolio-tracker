@@ -412,6 +412,37 @@ function GrandTotalCards({ totals, digits, gainLabel, showCash }: { totals: Hold
   );
 }
 
+/** Desktop: the grand total's key figures in large text. */
+function GrandSummary({ totals, digits, gainLabel, showCash }: { totals: HoldingTotals; digits: number; gainLabel: string; showCash: boolean }) {
+  const code = totals.referenceCurrency;
+  const { marketValue, bookValue, total, day } = grandAmounts(totals);
+  const gainItem = (label: string, gain: Gain) => {
+    const pct = gainPct(gain);
+    const cls = gain.amount > 0 ? 'gain' : gain.amount < 0 ? 'loss' : '';
+    return (
+      <div className={`gs-item ${cls}`}>
+        <dt>{label}</dt>
+        <dd>{pct === null ? '—' : `${signed(pct, 2)}%`} <span className="gs-small">{money(signed(gain.amount, digits), code)}</span></dd>
+      </div>
+    );
+  };
+  return (
+    <section className="grand-summary" aria-label="Grand total summary">
+      <dl className="gs-left">
+        {showCash && <div className="gs-item"><dt>Cash</dt><dd>{money(plain(totals.total.cash, digits), code)}</dd></div>}
+        <div className="gs-item"><dt>Book Value</dt><dd>{money(plain(bookValue, digits), code)}</dd></div>
+      </dl>
+      <dl className="gs-mid">
+        {gainItem(gainLabel, day)}
+        {gainItem('Total Δ', total)}
+      </dl>
+      <dl className="gs-right">
+        <div className="gs-item gs-main"><dt>{showCash ? 'Mkt Value (incl. cash)' : 'Mkt Value'}</dt><dd>{money(plain(marketValue, digits), code)}</dd></div>
+      </dl>
+    </section>
+  );
+}
+
 /** Desktop: the grand total as a section of the holdings table, in the same columns as a currency's Total row. */
 function GrandTotalSection({ totals, digits, gainLabel, showCash, grouped }: { totals: HoldingTotals; digits: number; gainLabel: string; showCash: boolean; grouped: boolean }) {
   const code = totals.referenceCurrency;
@@ -1010,6 +1041,9 @@ export default function HoldingsPage() {
                              grouped={groupByPortfolio} />
             );
           })}
+          {groups.length > 0 && !mobile && grand !== null && (
+            <GrandSummary totals={grand} digits={currencyOf(grand.referenceCurrency)?.minorUnits ?? 2} gainLabel={gainLabel} showCash={showCash} />
+          )}
           {groups.length > 0 && !mobile && (
             <div className="table-scroll">
               <table className="holdings">
