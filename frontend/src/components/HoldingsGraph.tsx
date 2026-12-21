@@ -94,13 +94,15 @@ export default function HoldingsGraph({ portfolioId, from, to, includeCash, incl
   const slices = (last?.items ?? []).filter((i) => i.marketValue > 0).sort((a, b) => b.marketValue - a.marketValue);
   const sliceTotal = slices.reduce((n, i) => n + i.marketValue, 0);
 
-  const axes = (
+  /** fitToData: the value axis fits the data instead of starting from zero (the two lines are often close together) */
+  const makeAxes = (fitToData = false) => (
     <>
       <CartesianGrid strokeDasharray="3 3" className="graph-grid" />
       <XAxis dataKey="date" tickFormatter={shortDate} minTickGap={24} />
-      <YAxis tickFormatter={money} width={80} />
+      <YAxis tickFormatter={money} width={80} domain={fitToData ? ["auto", "auto"] : undefined} />
     </>
   );
+  const axes = makeAxes();
   const labelDate = (d: unknown) => localeDate(String(d));
 
   let chart = null;
@@ -108,7 +110,7 @@ export default function HoldingsGraph({ portfolioId, from, to, includeCash, incl
     if (chartType === 'value-vs-book') {
       chart = (
         <LineChart data={history.points} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
-          {axes}
+          {makeAxes(true)}
           <Tooltip formatter={(v) => exactMoney(Number(v))} labelFormatter={labelDate} />
           <Legend />
           <Line type="monotone" dataKey="marketValue" name="Market Value" stroke="#1f6feb" strokeWidth={2} dot={false} />
