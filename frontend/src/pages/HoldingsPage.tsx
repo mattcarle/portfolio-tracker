@@ -766,8 +766,8 @@ export default function HoldingsPage() {
   /** the holdings are always shown grouped by portfolio */
   const groupByPortfolio = true;
   /** graph view: count only the ticked holdings (those not in excludedHoldings, as "portfolioId:securityId"); the filter section can be collapsed */
-  /** whether the Filters section is shown, and the holdings are filtered by it */
-  const [showFilters, setShowFilters] = useState(false);
+  /** whether the Filters panel is expanded (the ticks apply either way) */
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [excludedHoldings, setExcludedHoldings] = useState<Set<string>>(new Set());
   /** the holdings as a table (or cards on a narrow screen), or as a graph */
   const [view, setView] = useState<'table' | 'graph'>('table');
@@ -872,7 +872,7 @@ export default function HoldingsPage() {
     }
     return [...byKey.values()].sort((a, b) => a.securityName.localeCompare(b.securityName));
   }, [holdings]);
-  const graphInclude = !showFilters || excludedHoldings.size === 0 ? undefined : filterChoices.filter((c) => !excludedHoldings.has(c.key)).map((c) => c.key);
+  const graphInclude = excludedHoldings.size === 0 ? undefined : filterChoices.filter((c) => !excludedHoldings.has(c.key)).map((c) => c.key);
   function tickHoldings(keys: string[], ticked: boolean) {
     setExcludedHoldings((prev) => {
       const next = new Set(prev);
@@ -1054,10 +1054,6 @@ export default function HoldingsPage() {
               <input type="checkbox" checked={showCash} onChange={(e) => setShowCash(e.target.checked)} />
               Show Cash Balance
             </label>
-            <label className="check">
-              <input type="checkbox" checked={showFilters} onChange={(e) => setShowFilters(e.target.checked)} />
-              Filters
-            </label>
             </div>
           </div>
         </div>
@@ -1068,16 +1064,30 @@ export default function HoldingsPage() {
         <p>{refreshNotice}</p>
       </MessageDialog>
 
-      {selected && showFilters && (
+      {selected && (
         <section className="holding-filter" aria-label="Filters">
-          <div className="holding-filter-actions">
-            <button type="button" className="btn secondary" onClick={() => setExcludedHoldings(new Set())}>All</button>
-            <button type="button" className="btn secondary"
-                    onClick={() => setExcludedHoldings(new Set(filterChoices.map((c) => c.key)))}>None</button>
+          <div className="holding-filter-head">
+            <h3>
+              Filters
+              {holdings !== null && (
+                <span className="muted filter-count">
+                  {' '}({filterChoices.filter((c) => !excludedHoldings.has(c.key)).length} of {filterChoices.length}{' '}
+                  {filterChoices.length === 1 ? 'holding' : 'holdings'} shown)
+                </span>
+              )}
+            </h3>
+            <button type="button" className="icon-btn" aria-expanded={filtersOpen} aria-label={filtersOpen ? 'Collapse filters' : 'Expand filters'}
+                    title={filtersOpen ? 'Collapse filters' : 'Expand filters'} onClick={() => setFiltersOpen((open) => !open)}>
+              {filtersOpen ? '▾' : '▸'}
+            </button>
           </div>
-          {holdings === null && <p className="muted">Loading…</p>}
-          {holdings !== null && filterChoices.length === 0 && <p className="muted">No holdings on {localeDate(asOf)}.</p>}
-          <HoldingFilterTree root={selected} childrenOf={childrenOf} choices={filterChoices} excluded={excludedHoldings} onTick={tickHoldings} />
+          {filtersOpen && (
+            <>
+              {holdings === null && <p className="muted">Loading…</p>}
+              {holdings !== null && filterChoices.length === 0 && <p className="muted">No holdings on {localeDate(asOf)}.</p>}
+              <HoldingFilterTree root={selected} childrenOf={childrenOf} choices={filterChoices} excluded={excludedHoldings} onTick={tickHoldings} />
+            </>
+          )}
         </section>
       )}
       {selected && graphInclude !== undefined && graphInclude.length === 0 && holdings !== null && (

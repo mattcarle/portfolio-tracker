@@ -401,8 +401,9 @@ fieldset.check-list label.check { margin:6px 0 0; }
 .holding-filter-head { display:flex; align-items:center; gap:12px; }
 .holding-filter-head h3 { margin:0; font-size:1rem; }
 .holding-filter-head .icon-btn { margin-left:auto; }
-.holding-filter-actions { margin-top:0; }
+
 .graph-area { color:var(--text); }
 /* the default tooltip is white whatever the theme, so its text (the date) must be dark; the series colours are set inline */
 .recharts-default-tooltip { color:#1d2733; }
 .recharts-default-tooltip .recharts-tooltip-label { color:#1d2733; }
+.holding-filter-head .filter-count { font-weight:400; font-size:.9rem; }
