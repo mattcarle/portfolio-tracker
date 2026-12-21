@@ -68,6 +68,15 @@ public class HoldingTotalsService {
      */
     public HoldingTotalsDto totals(String username, long portfolioId, LocalDate asOfDate, LocalDate versusDate,
                                    String referenceCurrency, boolean includeCash) {
+        return totals(username, portfolioId, asOfDate, versusDate, referenceCurrency, includeCash, null);
+    }
+
+    /**
+     * As above, counting only the holdings in {@code include} ("portfolioId:securityId"; null for all of them), and, with
+     * cash, only the cash of the portfolios that have one of them.
+     */
+    public HoldingTotalsDto totals(String username, long portfolioId, LocalDate asOfDate, LocalDate versusDate,
+                                   String referenceCurrency, boolean includeCash, java.util.Set<String> include) {
         if (asOfDate == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Give the date to value the holdings at (asOfDate).");
         }
@@ -83,6 +92,7 @@ public class HoldingTotalsService {
         Map<String, Sums> byCurrency = new TreeMap<>();
         boolean complete = true;
         for (HoldingDto h : holdings.list(username, portfolioId, asOfDate, versusDate)) {
+            if (include != null && !include.contains(h.portfolioId() + ":" + h.securityId())) continue;
             if (h.currency() == null) {
                 complete = false;   // cannot be converted
                 continue;
@@ -100,8 +110,11 @@ public class HoldingTotalsService {
                 s.dayBase = s.dayBase.add(h.quantity().multiply(h.previousPrice()));
             }
         }
+        java.util.Set<Long> includedPortfolios = include == null ? java.util.Set.of() : include.stream()
+                .map(k -> Long.valueOf(k.substring(0, k.indexOf(':')))).collect(java.util.stream.Collectors.toSet());
         if (includeCash) {
             for (CashSummaryDto.Balance b : cash.summary(username, portfolioId, asOfDate).balances()) {
+                if (include != null && !includedPortfolios.contains(b.portfolioId())) continue;
                 Sums s = byCurrency.computeIfAbsent(b.currency().trim(), c -> new Sums());
                 s.cash = s.cash.add(b.amount());
             }

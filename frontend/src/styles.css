@@ -373,3 +373,33 @@ fieldset.check-list label.check { margin:6px 0 0; }
 .grand-summary dt { color:#b8c7dc; }
 .grand-summary .gain dd { color:#7ee787; }
 .grand-summary .loss dd { color:#ff9b93; }
+
+/* the graph view of the Overview page */
+.holdings-graph { background:var(--card); border-radius:10px; padding:6px 16px 16px; }
+.graph-controls { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin:0 0 8px; }
+.graph-controls label { margin:0; }
+.graph-controls select { width:auto; max-width:100%; }
+.graph-area { width:100%; height:420px; }
+.holdings-graph .recharts-cartesian-axis-tick text { fill:var(--muted); }
+.holdings-graph .graph-grid line { stroke:var(--line); }
+.holdings-graph .recharts-legend-item-text { color:var(--text) !important; }
+@media (max-width: 700px) { .graph-area { height:320px; } }
+.holdings-graph .graph-bar-label { fill:var(--text); font-size:.85rem; }
+.graph-tooltip { background:#fff; color:#1d2733; border:1px solid #ccc; border-radius:6px; padding:6px 10px; font-size:.9rem; }
+
+/* graph view: the holdings to count */
+.holding-filter { background:var(--card); border-radius:10px; padding:8px 16px 12px; margin-bottom:8px; }
+
+.holding-filter li { break-inside:avoid; padding:2px 0; }
+.holding-filter-actions { display:flex; gap:8px; }
+.holding-filter-actions .btn { padding:2px 12px; min-width:0; margin-top:0; }
+.filter-tree, .filter-tree ul { list-style:none; margin:0; padding:0; }
+.filter-tree { margin-top:8px; max-height:320px; overflow-y:auto; }
+.ft-row { display:flex; align-items:center; gap:2px; padding:0; line-height:1.3; }
+.filter-tree .check { margin:0; }
+.ft-toggle { width:18px; height:18px; line-height:1; padding:0; border:0; background:transparent; color:var(--accent); font:inherit; cursor:pointer; flex:none; }
+.holding-filter-head { display:flex; align-items:center; gap:12px; }
+.holding-filter-head h3 { margin:0; font-size:1rem; }
+.holding-filter-head .icon-btn { margin-left:auto; }
+.holding-filter-actions { margin-top:0; }
+.graph-area { color:var(--text); }

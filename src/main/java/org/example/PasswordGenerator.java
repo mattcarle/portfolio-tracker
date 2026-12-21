@@ -18,7 +18,6 @@ public class PasswordGenerator {
     private static final String DIGITS = "0123456789";
     private static final String SYMBOLS = "!@#$%^&*()-_=+[]{};:,.<>?/";
     private static final String AMBIGUOUS = "O0oIl1|";
-
     private static final SecureRandom RANDOM = new SecureRandom();
 
     public static void main(String[] args) {

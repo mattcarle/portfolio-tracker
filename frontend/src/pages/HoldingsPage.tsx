@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { api, type Currency, type Holding, type HoldingTotals } from '../api';
 import { localeDate } from '../dates';
 import DatePicker from '../components/DatePicker';
+import HoldingsGraph from '../components/HoldingsGraph';
+import HoldingFilterTree, { type HoldingChoice } from '../components/HoldingFilterTree';
 import { ChartIcon, TableIcon } from '../components/icons';
 import { FormError, MessageDialog } from '../components/ui';
 import { usePortfolios } from '../PortfolioContext';
@@ -752,7 +754,7 @@ function HoldingsSection({ rows, code, title, gainLabel, digits, cash, sort, onS
 // ---- page -------------------------------------------------------------------------------------------------------
 
 export default function HoldingsPage() {
-  const { portfolios, error: portfoliosError, entries, selected } = usePortfolios();
+  const { portfolios, error: portfoliosError, entries, childrenOf, selected } = usePortfolios();
   const [currencies, setCurrencies] = useState<Currency[]>([]);
   // today, or the Friday if it is a weekend
   const [asOf, setAsOf] = useState(() => latestWorkingDay(today()));
@@ -761,7 +763,12 @@ export default function HoldingsPage() {
   const [versusError, setVersusError] = useState<string | null>(null);
   const [holdings, setHoldings] = useState<Holding[] | null>(null);
   const [showCash, setShowCash] = useState(true);
-  const [groupByPortfolio, setGroupByPortfolio] = useState(true);
+  /** the holdings are always shown grouped by portfolio */
+  const groupByPortfolio = true;
+  /** graph view: count only the ticked holdings (those not in excludedHoldings, as "portfolioId:securityId"); the filter section can be collapsed */
+  /** whether the Filters section is shown, and the holdings are filtered by it */
+  const [showFilters, setShowFilters] = useState(false);
+  const [excludedHoldings, setExcludedHoldings] = useState<Set<string>>(new Set());
   /** the holdings as a table (or cards on a narrow screen), or as a graph */
   const [view, setView] = useState<'table' | 'graph'>('table');
   /** the sort of each currency's section, by currency code; a section not in here has the default sort */
@@ -806,6 +813,14 @@ export default function HoldingsPage() {
     }
   }, [asOf, versusDate]);
 
+  // the graph needs a period of at least a week: a shorter one is widened to 1 week
+  useEffect(() => {
+    if (view === 'graph' && asOf && versusDate && versusDate < asOf && versusDate > addDays(asOf, -7)) {
+      setVersusDate(addDays(asOf, -7));
+      setVersusError(null);
+    }
+  }, [view, asOf, versusDate]);
+
   /**
    * Moves the As Of date, and the versus date with it so that the number of working days between them stays the same:
    * the working days between the two dates are counted, and the versus date is that many working days before the new As Of date.
@@ -847,16 +862,48 @@ export default function HoldingsPage() {
     return () => { stale = true; };
   }, [selectedId, asOf, versusDate, reload]);
 
+  // the holdings that can be ticked in the graph view: one for each portfolio and security
+  const filterChoices = useMemo(() => {
+    const byKey = new Map<string, HoldingChoice>();
+    for (const h of holdings ?? []) {
+      byKey.set(`${h.portfolioId}:${h.securityId}`, {
+        key: `${h.portfolioId}:${h.securityId}`, portfolioId: h.portfolioId, portfolioName: h.portfolioName, securityName: h.securityName,
+      });
+    }
+    return [...byKey.values()].sort((a, b) => a.securityName.localeCompare(b.securityName));
+  }, [holdings]);
+  const graphInclude = !showFilters || excludedHoldings.size === 0 ? undefined : filterChoices.filter((c) => !excludedHoldings.has(c.key)).map((c) => c.key);
+  function tickHoldings(keys: string[], ticked: boolean) {
+    setExcludedHoldings((prev) => {
+      const next = new Set(prev);
+      for (const key of keys) {
+        if (ticked) next.delete(key); else next.add(key);
+      }
+      return next;
+    });
+  }
+
+  // what the table shows with a selection: only the ticked holdings, and the cash of the portfolios that have one
+  const shownHoldings = useMemo(
+    () => (holdings === null || graphInclude === undefined ? holdings : holdings.filter((h) => graphInclude.includes(`${h.portfolioId}:${h.securityId}`))),
+    [holdings, graphInclude],
+  );
+  const shownCash = useMemo(() => {
+    if (cash === null || graphInclude === undefined) return cash;
+    const portfolioIds = new Set(graphInclude.map((k) => Number(k.slice(0, k.indexOf(':')))));
+    return new Map([...cash].map(([code, rows]) => [code, rows.filter((r) => portfolioIds.has(r.portfolioId))] as const));
+  }, [cash, graphInclude]);
+  const includeKey = graphInclude === undefined ? '' : graphInclude.join(',');
   // the grand total in the reference currency, from the server (it converts each currency at that day's rate)
   useEffect(() => {
     setGrand(null);
-    if (!asOf || !versusDate || versusDate >= asOf || selectedId === undefined) return;
+    if (!asOf || !versusDate || versusDate >= asOf || selectedId === undefined || graphInclude?.length === 0) return;
     let stale = false;
-    api.getHoldingTotals(selectedId, asOf, versusDate, showCash)
+    api.getHoldingTotals(selectedId, asOf, versusDate, showCash, graphInclude)
       .then((loaded) => { if (!stale) setGrand(loaded); })
       .catch(() => { /* the per-currency tables still show; the grand total is just left out */ });
     return () => { stale = true; };
-  }, [selectedId, asOf, versusDate, showCash, reload]);
+  }, [selectedId, asOf, versusDate, showCash, reload, includeKey]);
 
   // the cash balances, loaded when asked for and reloaded when the portfolio or the date changes
   useEffect(() => {
@@ -885,13 +932,13 @@ export default function HoldingsPage() {
   // a currency with only cash gets a group too
   const groups = useMemo(() => {
     const byCurrency = new Map<string, Row[]>();
-    for (const r of toRows(holdings ?? [])) byCurrency.set(r.currency, [...(byCurrency.get(r.currency) ?? []), r]);
-    if (holdings !== null && showCash && cash !== null) {
-      for (const [code, balances] of cash) if (balances.length > 0 && !byCurrency.has(code)) byCurrency.set(code, []);
+    for (const r of toRows(shownHoldings ?? [])) byCurrency.set(r.currency, [...(byCurrency.get(r.currency) ?? []), r]);
+    if (holdings !== null && showCash && shownCash !== null) {
+      for (const [code, balances] of shownCash) if (balances.length > 0 && !byCurrency.has(code)) byCurrency.set(code, []);
     }
     // a currency whose value or exchange rate is not known goes last
     const value = (code: string, rows: Row[]) => {
-      const local = sectionTotals(rows, showCash && cash !== null ? (cash.get(code) ?? []) : null).marketValue;
+      const local = sectionTotals(rows, showCash && shownCash !== null ? (shownCash.get(code) ?? []) : null).marketValue;
       const rate = code === grand?.referenceCurrency ? 1 : grand?.currencies.find((c) => c.currency === code)?.fxRate ?? null;
       return local === null || rate === null ? null : local * rate;
     };
@@ -900,7 +947,8 @@ export default function HoldingsPage() {
       if (va === null || vb === null) return va === vb ? a.localeCompare(b) : va === null ? 1 : -1;
       return vb - va || a.localeCompare(b);
     });
-  }, [holdings, cash, showCash, grand]);
+  }, [shownHoldings, shownCash, showCash, grand]);
+
 
   /** Clicking the sorted column reverses it; another column starts ascending by name and descending otherwise. */
   function onSort(code: string, key: SortKey) {
@@ -939,7 +987,7 @@ export default function HoldingsPage() {
                   aria-pressed={view === 'table'} onClick={() => setView('table')}>
             <TableIcon size={18} />
           </button>
-          <button type="button" className="icon-btn" title="Graph view" aria-label="Graph view"
+          <button type="button" className="icon-btn" title="Chart view" aria-label="Chart view"
                   aria-pressed={view === 'graph'} onClick={() => setView('graph')}>
             <ChartIcon size={18} />
           </button>
@@ -1007,8 +1055,8 @@ export default function HoldingsPage() {
               Show Cash Balance
             </label>
             <label className="check">
-              <input type="checkbox" checked={groupByPortfolio} onChange={(e) => setGroupByPortfolio(e.target.checked)} />
-              Group by Portfolio
+              <input type="checkbox" checked={showFilters} onChange={(e) => setShowFilters(e.target.checked)} />
+              Filters
             </label>
             </div>
           </div>
@@ -1020,8 +1068,25 @@ export default function HoldingsPage() {
         <p>{refreshNotice}</p>
       </MessageDialog>
 
-      {selected && view === 'graph' && <p className="muted">The graph view is not available yet.</p>}
-      {selected && view === 'table' && (
+      {selected && showFilters && (
+        <section className="holding-filter" aria-label="Filters">
+          <div className="holding-filter-actions">
+            <button type="button" className="btn secondary" onClick={() => setExcludedHoldings(new Set())}>All</button>
+            <button type="button" className="btn secondary"
+                    onClick={() => setExcludedHoldings(new Set(filterChoices.map((c) => c.key)))}>None</button>
+          </div>
+          {holdings === null && <p className="muted">Loading…</p>}
+          {holdings !== null && filterChoices.length === 0 && <p className="muted">No holdings on {localeDate(asOf)}.</p>}
+          <HoldingFilterTree root={selected} childrenOf={childrenOf} choices={filterChoices} excluded={excludedHoldings} onTick={tickHoldings} />
+        </section>
+      )}
+      {selected && graphInclude !== undefined && graphInclude.length === 0 && holdings !== null && (
+        <p className="muted">Tick at least one holding to show the {view === 'graph' ? 'graph' : 'holdings'}.</p>
+      )}
+      {selected && view === 'graph' && asOf && versusDate && versusDate < asOf && !(graphInclude !== undefined && (graphInclude.length === 0 || holdings === null)) && (
+        <HoldingsGraph portfolioId={selected.id} from={versusDate} to={asOf} includeCash={showCash} include={graphInclude} />
+      )}
+      {selected && view === 'table' && !(graphInclude !== undefined && graphInclude.length === 0) && (
         <section>
           {!error && asOf && versusDate && (holdings === null || (showCash && cash === null)) && <p className="muted">Loading…</p>}
           {holdings !== null && (!showCash || cash !== null) && groups.length === 0 && (
@@ -1035,7 +1100,7 @@ export default function HoldingsPage() {
             return (
               <HoldingsCards key={code} rows={rows} code={code} gainLabel={gainLabel} digits={currency?.minorUnits ?? 2}
                              title={currencyTitle(code)}
-                             cash={showCash && cash !== null ? (cash.get(code) ?? []) : null}
+                             cash={showCash && shownCash !== null ? (shownCash.get(code) ?? []) : null}
                              sort={sorts[code] ?? DEFAULT_SORT} onSort={(key) => onSort(code, key)}
                              showTotal={groups.length > 1 || grand === null || grand.missingRates.length > 0}
                              grouped={groupByPortfolio} />
@@ -1055,7 +1120,7 @@ export default function HoldingsPage() {
                   return (
                     <HoldingsSection key={code} rows={rows} code={code} gainLabel={gainLabel} digits={currency?.minorUnits ?? 2}
                                      title={currencyTitle(code)}
-                                     cash={showCash && cash !== null ? (cash.get(code) ?? []) : null}
+                                     cash={showCash && shownCash !== null ? (shownCash.get(code) ?? []) : null}
                                      sort={sorts[code] ?? DEFAULT_SORT} onSort={(key) => onSort(code, key)}
                              showTotal={groups.length > 1 || grand === null || grand.missingRates.length > 0}
                              grouped={groupByPortfolio} />

@@ -393,9 +393,13 @@ export const api = {
       `${API}/portfolios/${portfolioId}/holdings${asOfDate
         ? `?asOfDate=${asOfDate}${versusDate ? `&versusDate=${versusDate}` : ''}` : ''}`),
   /** The holdings of the portfolio and its sub-portfolios added up across currencies in the user's reference currency. */
-  getHoldingTotals: (portfolioId: number, asOfDate: string, versusDate: string, includeCash: boolean) =>
+  getHoldingTotals: (portfolioId: number, asOfDate: string, versusDate: string, includeCash: boolean, include?: string[]) =>
     request<HoldingTotals>('GET',
-      `${API}/portfolios/${portfolioId}/holdings/totals?asOfDate=${asOfDate}&versusDate=${versusDate}&includeCash=${includeCash}`),
+      `${API}/portfolios/${portfolioId}/holdings/totals?asOfDate=${asOfDate}&versusDate=${versusDate}&includeCash=${includeCash}${include ? `&include=${include.map(encodeURIComponent).join(",")}` : ""}`),
+  /** The holdings valued on a series of dates from..to (inclusive), added up in the reference currency, for the graphs; include limits them to the "portfolioId:securityId" given. */
+  getHoldingHistory: (portfolioId: number, fromDate: string, toDate: string, includeCash: boolean, include?: string[]) =>
+    request<HoldingHistory>('GET',
+      `${API}/portfolios/${portfolioId}/holdings/history?fromDate=${fromDate}&toDate=${toDate}&includeCash=${includeCash}${include ? `&include=${include.map(encodeURIComponent).join(",")}` : ""}`),
   /** The most recent transactions in one currency (default: the currency of the latest transaction). */
   listTransactions: (portfolioId: number, currency?: string) =>
     request<TransactionList>('GET',
@@ -442,6 +446,23 @@ export interface TotalAmounts {
   gainBase: number;
   dayGain: number;
   dayBase: number;
+}
+
+/** The value of a portfolio's holdings on one sampled date, in the reference currency. */
+export interface HoldingHistoryPoint {
+  date: string;
+  marketValue: number;
+  bookValue: number;
+  /** market value less book value, of the holdings that have both */
+  gain: number;
+  /** each security's market value (and cash, with a null securityId, if it was asked for), largest first */
+  items: { securityId: number | null; name: string; marketValue: number }[];
+}
+
+export interface HoldingHistory {
+  referenceCurrency: string;
+  points: HoldingHistoryPoint[];
+  missingRates: string[];
 }
 
 export interface HoldingTotals {

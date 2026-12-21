@@ -83,4 +83,15 @@ class HoldingTotalsServiceTest extends DatabaseTestSupport {
         assertThatThrownBy(() -> totals.totals(owner, pf, DAY, null, "XAU", false))
                 .isInstanceOf(ResponseStatusException.class);
     }
+
+    @Test
+    void onlyTheIncludedHoldingsAreAddedUp() {
+        Security alpha = newSecurity("Alpha", "GBP");
+        held(alpha, "10", "5");
+        held(newSecurity("Beta", "GBP"), "10", "7");
+
+        HoldingTotalsDto t = totals.totals(owner, pf, DAY, null, null, false, java.util.Set.of(pf + ":" + alpha.getId()));
+
+        assertAmount(t.total().marketValue(), "50.00");
+    }
 }
