@@ -1,4 +1,6 @@
 import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
+import { useEffect } from 'react';
+import { loginUrl } from './api';
 import { useAuth } from './auth/AuthContext';
 import AppLayout from './components/AppLayout';
 import { Card } from './components/ui';
@@ -7,6 +9,14 @@ import LoginPage from './pages/LoginPage';
 import HoldingsPage from './pages/HoldingsPage';
 import PortfoliosPage from './pages/PortfoliosPage';
 import TransactionsPage from './pages/TransactionsPage';
+
+/** Not logged in: go straight to the shared carle7.com login (the /login page is only the "logged out" and "failed" page). */
+function ToIdentityProvider() {
+  useEffect(() => {
+    window.location.replace(loginUrl);
+  }, []);
+  return <Centered><Card title="Portfolio Tracker"><p>Taking you to sign in…</p></Card></Centered>;
+}
 
 /** Centres a single card on the page; for the pages that have no navigation bar. */
 function Centered({ children }: { children?: JSX.Element }) {
@@ -35,14 +45,14 @@ export default function App() {
 
   return (
     <Routes>
-      <Route path="/" element={<Navigate to={user ? '/holdings' : '/login'} replace />} />
+      <Route path="/" element={user ? <Navigate to="/holdings" replace /> : <ToIdentityProvider />} />
 
       <Route element={<Centered />}>
         <Route path="/login" element={publicOnly(<LoginPage />)} />
       </Route>
 
       {/* Logged-in pages, under the navigation bar. */}
-      <Route element={user ? <AppLayout /> : <Navigate to="/login" replace />}>
+      <Route element={user ? <AppLayout /> : <ToIdentityProvider />}>
         <Route path="/holdings" element={<HoldingsPage />} />
         <Route path="/portfolios" element={<PortfoliosPage />} />
         <Route path="/transactions" element={<TransactionsPage />} />
