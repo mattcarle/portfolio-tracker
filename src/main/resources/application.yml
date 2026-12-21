@@ -17,23 +17,6 @@ spring:
       minimum-idle: 2
       connection-timeout: 10000
 
-  # SMTP server used for verification / password-reset emails. Defaults target a local
-  # catch-all dev server (e.g. Mailpit on port 1025). Override with MAIL_* env vars.
-  mail:
-    host: ${MAIL_HOST:smtp.resend.com}
-    port: ${MAIL_PORT:587}
-    username: ${MAIL_USERNAME:resend}          # Resend SMTP always uses the literal user name "resend"
-    # The password is the Resend API key: from MAIL_PASSWORD if set, otherwise resend.api.key in
-    # portfolio-tracker-secret.properties (imported above).
-    password: ${MAIL_PASSWORD:${resend.api.key:}}
-    properties:
-      mail.smtp.auth: ${MAIL_AUTH:true}
-      mail.smtp.starttls.enable: ${MAIL_STARTTLS:true}
-      mail.smtp.starttls.required: true
-      mail.smtp.connectiontimeout: 5000
-      mail.smtp.timeout: 5000
-      mail.smtp.writetimeout: 5000
-
   # Schema changes are managed by Liquibase (db/changelog). Migrations run at startup as the schema
   # owner, since the application user has no DDL rights. Production: set LIQUIBASE_USER and
   # LIQUIBASE_PASSWORD; locally they come from owner.db.* in the secrets file.
@@ -76,21 +59,18 @@ server:
 app:
   # Path prefix the app is served under behind the shared carle7-edge proxy; "/" for local dev.
   base-path: ${APP_BASE_PATH:/}
-  # Public URL of the web UI; used to build the links in emails. The default is the Vite dev
+  # Public URL of the web UI; used to build the login callback and to send people back after login/logout. The default is the Vite dev
   # server; in production set APP_BASE_URL to the app's real address, including its path prefix.
   base-url: ${APP_BASE_URL:https://localhost:5176}
-  auth:
-    verification-token-ttl: 24h
-    reset-token-ttl: 1h
-  mail:
-    from: ${MAIL_FROM:noreply@carle7.com}      # must be on the domain verified in Resend
-    # DEV ONLY: also write email links to the application log. Never enable in production.
-    log-links: ${MAIL_LOG_LINKS:false}
+  # Login is delegated to the shared identity provider (Keycloak, the carle7-auth repo). The defaults are its dev realm;
+  # prod sets them from the environment (docker-compose.yml). A person is an administrator when their account has the
+  # realm role "portfolio-tracker-admin"; every other account is a standard user.
+  oidc:
+    issuer: ${OIDC_ISSUER:http://localhost:8180/realms/carle7}
+    client-id: ${OIDC_CLIENT_ID:portfolio-tracker}
+    client-secret: ${OIDC_CLIENT_SECRET:dev-secret-portfolio-tracker}
 
 management:
-  health:
-    mail:
-      enabled: false
   endpoints:
     web:
       exposure:

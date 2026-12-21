@@ -176,3 +176,9 @@ databaseChangeLog:
       changes:
         - sqlFile:
             path: db/changelog/021-security-preferred-source.sql
+  - changeSet:
+      id: 022-external-id
+      author: portfolio-tracker
+      changes:
+        - sqlFile:
+            path: db/changelog/022-external-id.sql

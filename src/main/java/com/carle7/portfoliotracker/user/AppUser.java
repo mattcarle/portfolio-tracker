@@ -32,6 +32,10 @@ public class AppUser {
 
     private String email;
 
+    /** The account's id at the shared identity provider (the OIDC {@code sub}); null until that person first logs in. */
+    @Column(name = "external_id", unique = true)
+    private String externalId;
+
     @Column(name = "password_hash", nullable = false)
     private String passwordHash;
 
@@ -70,6 +74,7 @@ public class AppUser {
     public String getFirstName() { return firstName; }
     public String getLastName() { return lastName; }
     public String getEmail() { return email; }
+    public String getExternalId() { return externalId; }
     public String getPasswordHash() { return passwordHash; }
     public Role getRole() { return role; }
     public boolean isActive() { return active; }
@@ -78,6 +83,10 @@ public class AppUser {
     public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
     public void setActive(boolean active) { this.active = active; }
     public void setRole(Role role) { this.role = role; }
+    public void setExternalId(String externalId) { this.externalId = externalId; }
+    public void setEmail(String email) { this.email = email; }
+    public void setFirstName(String firstName) { this.firstName = firstName; }
+    public void setLastName(String lastName) { this.lastName = lastName; }
 
     public String getReferenceCurrency() { return referenceCurrency == null ? "GBP" : referenceCurrency.trim(); }
     public void setReferenceCurrency(String referenceCurrency) { this.referenceCurrency = referenceCurrency; }

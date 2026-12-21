@@ -36,19 +36,16 @@ public class UserController {
 
     @PutMapping("/{id}")
     @Transactional
-    @Operation(summary = "Set a user's active flag and role",
-            description = "An administrator cannot make themselves inactive or take away their own admin role (400), "
-                    + "so there is always an administrator who can sign in. An inactive user cannot sign in.")
+    @Operation(summary = "Set a user's active flag",
+            description = "An administrator cannot make themselves inactive (400), so there is always an administrator who "
+                    + "can sign in. An inactive user cannot sign in. Roles are managed at the identity provider.")
     public UserResponse update(Authentication auth, @PathVariable Long id, @Valid @RequestBody UserUpdateRequest request) {
         AppUser user = users.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User " + id + " not found"));
-        if (user.getUsername().equalsIgnoreCase(auth.getName())
-                && (!request.active() || request.role() != Role.ADMIN)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "You cannot deactivate your own account or remove your own admin role.");
+        if (user.getUsername().equalsIgnoreCase(auth.getName()) && !request.active()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "You cannot deactivate your own account.");
         }
         user.setActive(request.active());
-        user.setRole(request.role());
         return UserResponse.from(user);
     }
 

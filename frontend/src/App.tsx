@@ -3,15 +3,10 @@ import { useAuth } from './auth/AuthContext';
 import AppLayout from './components/AppLayout';
 import { Card } from './components/ui';
 import AdminPage from './pages/AdminPage';
-import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import LoginPage from './pages/LoginPage';
 import HoldingsPage from './pages/HoldingsPage';
 import PortfoliosPage from './pages/PortfoliosPage';
-import RegisterPage from './pages/RegisterPage';
-import ResetPasswordPage from './pages/ResetPasswordPage';
-import SetupPage from './pages/SetupPage';
 import TransactionsPage from './pages/TransactionsPage';
-import VerifyPage from './pages/VerifyPage';
 
 /** Centres a single card on the page; for the pages that have no navigation bar. */
 function Centered({ children }: { children?: JSX.Element }) {
@@ -19,7 +14,7 @@ function Centered({ children }: { children?: JSX.Element }) {
 }
 
 export default function App() {
-  const { loading, error, setupRequired, user, refresh } = useAuth();
+  const { loading, error, user, refresh } = useAuth();
 
   if (loading) {
     return <Centered><Card title="Portfolio Tracker"><p>Loading…</p></Card></Centered>;
@@ -35,18 +30,6 @@ export default function App() {
     );
   }
 
-  // First run: nothing else is reachable until the admin password has been set.
-  if (setupRequired) {
-    return (
-      <Routes>
-        <Route element={<Centered />}>
-          <Route path="/setup" element={<SetupPage />} />
-        </Route>
-        <Route path="*" element={<Navigate to="/setup" replace />} />
-      </Routes>
-    );
-  }
-
   // Pages for visitors who are not logged in bounce to the portfolios once logged in.
   const publicOnly = (page: JSX.Element) => (user ? <Navigate to="/holdings" replace /> : page);
 
@@ -56,11 +39,6 @@ export default function App() {
 
       <Route element={<Centered />}>
         <Route path="/login" element={publicOnly(<LoginPage />)} />
-        <Route path="/register" element={publicOnly(<RegisterPage />)} />
-        <Route path="/forgot-password" element={publicOnly(<ForgotPasswordPage />)} />
-        {/* Reachable whether or not someone is logged in (they arrive from an email link). */}
-        <Route path="/verify" element={<VerifyPage />} />
-        <Route path="/reset-password" element={<ResetPasswordPage />} />
       </Route>
 
       {/* Logged-in pages, under the navigation bar. */}

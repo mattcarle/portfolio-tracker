@@ -6,7 +6,6 @@ export interface UserInfo {
 }
 
 export interface SessionStatus {
-  setupRequired: boolean;
   user: UserInfo | null;
 }
 
@@ -345,23 +344,15 @@ async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string
 /** The app is served under a path prefix (Vite's `base`); API calls carry it too. */
 const API = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/api`;
 
+/** Where a browser goes to log in: the backend sends it on to the shared identity provider. */
+export const loginUrl = `${API}/auth/login`;
+
 export const api = {
   status: () => request<SessionStatus>('GET', `${API}/auth/status`),
-  login: (username: string, password: string) =>
-    request<UserInfo>('POST', `${API}/auth/login`, { form: { username, password } }),
-  logout: () => request<void>('POST', `${API}/auth/logout`),
-  setup: (password: string) => request<{ message: string }>('POST', `${API}/auth/setup`, { json: { password } }),
-  register: (email: string, password: string) =>
-    request<{ message: string }>('POST', `${API}/auth/register`, { json: { email, password } }),
-  verify: (token: string) => request<{ message: string }>('POST', `${API}/auth/verify`, { json: { token } }),
-  forgotPassword: (email: string) =>
-    request<{ message: string }>('POST', `${API}/auth/forgot-password`, { json: { email } }),
-  validateResetToken: (token: string) =>
-    request<{ valid: boolean }>('GET', `${API}/auth/reset-password/validate?token=${encodeURIComponent(token)}`),
-  resetPassword: (token: string, password: string) =>
-    request<{ message: string }>('POST', `${API}/auth/reset-password`, { json: { token, password } }),
+  /** Ends the session here; the response says where to go to end the identity provider's session too. */
+  logout: () => request<{ logoutUrl: string }>('POST', `${API}/auth/logout`),
   listUsers: () => request<AdminUser[]>('GET', `${API}/users`),
-  updateUser: (id: number, input: { active: boolean; role: Role }) =>
+  updateUser: (id: number, input: { active: boolean }) =>
     request<AdminUser>('PUT', `${API}/users/${id}`, { json: input }),
   searchSecurities: (q: string) =>
     request<SecurityResult[]>('GET', `${API}/securities/search?q=${encodeURIComponent(q)}`),

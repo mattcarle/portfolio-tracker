@@ -1,11 +1,12 @@
 package com.carle7.portfoliotracker.config;
 
+import com.carle7.portfoliotracker.auth.AppOidcUserService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletResponse;
-import com.carle7.portfoliotracker.auth.api.Dtos.ApiMessage;
-import com.carle7.portfoliotracker.auth.api.Dtos.UserInfo;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -14,11 +15,14 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestCustomizers;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestResolver;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
-import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfToken;
@@ -26,6 +30,9 @@ import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
 /**
  * Session-cookie authentication for a same-origin single-page app.
@@ -33,7 +40,10 @@ import java.io.IOException;
  */
 @Configuration
 @EnableMethodSecurity
+@EnableConfigurationProperties(AppProperties.class)
 public class SecurityConfig {
+
+    private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);
 
     // Scopes the CSRF cookie to this app's path prefix (same as server.servlet.session.cookie.path),
     // since it shares a domain with other apps behind carle7-edge.
@@ -41,12 +51,9 @@ public class SecurityConfig {
     private String appBasePath;
 
     @Bean
-    public PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder();
-    }
-
-    @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectMapper mapper) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectMapper mapper, AppProperties props,
+                                                   ClientRegistrationRepository registrations,
+                                                   AppOidcUserService oidcUserService) throws Exception {
         CookieCsrfTokenRepository csrfTokenRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
         csrfTokenRepository.setCookiePath(appBasePath);
 
@@ -65,24 +72,51 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.DELETE, "/api/securities/*").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.POST, "/api/securities/prices/refresh-history").hasRole("ADMIN")
                 .anyRequest().authenticated())
-            .formLogin(form -> form
-                .loginPage("/login")                       // SPA route; disables Spring's generated login page
-                .loginProcessingUrl("/api/auth/login")
+            .oauth2Login(login -> login
+                .authorizationEndpoint(endpoint -> endpoint
+                    .baseUri(OidcConfig.AUTHORIZATION_PATH)
+                    .authorizationRequestResolver(authorizationRequestResolver(registrations)))
+                .redirectionEndpoint(endpoint -> endpoint.baseUri(OidcConfig.CALLBACK_PATH + "/*"))
+                .userInfoEndpoint(info -> info.oidcUserService(oidcUserService))
+                // Back to the app, under its public base URL (it is served under a path prefix).
                 .successHandler((request, response, authentication) ->
-                        writeJson(mapper, response, HttpStatus.OK, UserInfo.from(authentication)))
-                .failureHandler((request, response, exception) ->
-                        writeJson(mapper, response, HttpStatus.UNAUTHORIZED, new ApiMessage(
-                                "Invalid user name or password, or the account has not been verified yet.")))
-                .permitAll())
+                        response.sendRedirect(props.baseUrl() + "/holdings"))
+                .failureHandler((request, response, exception) -> {
+                    log.warn("Login failed: {}", exception.getMessage());
+                    response.sendRedirect(props.baseUrl() + "/login?error=1");
+                }))
             .logout(logout -> logout
                 .logoutUrl("/api/auth/logout")
-                .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)))
+                // Also ends the identity provider's session; otherwise "Log in" would sign straight back in.
+                // The SPA navigates to the returned URL (a fetch can't follow a cross-site redirect).
+                .logoutSuccessHandler((request, response, authentication) -> {
+                    String back = props.baseUrl() + "/login";
+                    String url = back;
+                    if (authentication != null && authentication.getPrincipal() instanceof OidcUser oidc
+                            && oidc.getIdToken() != null) {
+                        url = props.oidc().issuer() + "/protocol/openid-connect/logout?id_token_hint="
+                                + encode(oidc.getIdToken().getTokenValue()) + "&post_logout_redirect_uri=" + encode(back);
+                    }
+                    writeJson(mapper, response, HttpStatus.OK, Map.of("logoutUrl", url));
+                }))
             // API clients get a 401 instead of a redirect to the login page.
             .exceptionHandling(ex -> ex.defaultAuthenticationEntryPointFor(
                     new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED),
                     request -> request.getRequestURI().startsWith("/api/")
                             || request.getRequestURI().startsWith("/v3/")));
         return http.build();
+    }
+
+    /** Adds PKCE to the authorization request. */
+    private static OAuth2AuthorizationRequestResolver authorizationRequestResolver(ClientRegistrationRepository registrations) {
+        DefaultOAuth2AuthorizationRequestResolver resolver =
+                new DefaultOAuth2AuthorizationRequestResolver(registrations, OidcConfig.AUTHORIZATION_PATH);
+        resolver.setAuthorizationRequestCustomizer(OAuth2AuthorizationRequestCustomizers.withPkce());
+        return resolver;
+    }
+
+    private static String encode(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 
     private static void writeJson(ObjectMapper mapper, HttpServletResponse response, HttpStatus status, Object body)

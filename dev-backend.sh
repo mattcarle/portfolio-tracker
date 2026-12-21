@@ -16,7 +16,6 @@ fi
 (echo >/dev/tcp/127.0.0.1/5432) 2>/dev/null \
   || echo "Warning: nothing is listening on localhost:5432 - start PostgreSQL first (the backend will fail to start without it)." >&2
 
-export MAIL_LOG_LINKS="${MAIL_LOG_LINKS:-true}"
 if [ -f certs/localhost.p12 ]; then
   scheme=https
 else

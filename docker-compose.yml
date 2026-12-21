@@ -34,7 +34,7 @@ services:
       SSL_ENABLED: "false"
       # Scopes the session/CSRF cookies to this app's path prefix (see SecurityConfig).
       APP_BASE_PATH: /portfolio-tracker
-      # Used to build the links in verification/reset emails - the public URL incl. path prefix.
+      # The public URL incl. path prefix: used for the login callback and to send people back after login/logout.
       APP_BASE_URL: ${APP_BASE_URL:-https://carle7.com/portfolio-tracker}
       DB_URL: jdbc:postgresql://db:5432/portfolio_tracker?currentSchema=app
       DB_USER: portfolio_tracker_app
@@ -45,8 +45,10 @@ services:
       # Swagger UI / OpenAPI docs are a dev-only convenience (on by default for local runs).
       SPRINGDOC_SWAGGER_UI_ENABLED: "false"
       SPRINGDOC_API_DOCS_ENABLED: "false"
-      # Resend API key, used as the SMTP password.
-      MAIL_PASSWORD: ${MAIL_PASSWORD:?set MAIL_PASSWORD (Resend API key) in .env}
+      # Login through the shared identity provider (carle7-auth): this app is its `portfolio-tracker` client.
+      OIDC_ISSUER: ${OIDC_ISSUER:-https://auth.carle7.com/realms/carle7}
+      OIDC_CLIENT_ID: portfolio-tracker
+      OIDC_CLIENT_SECRET: ${PORTFOLIO_TRACKER_CLIENT_SECRET:?set PORTFOLIO_TRACKER_CLIENT_SECRET (from carle7-auth's .env) in .env}
     expose:
       - "8080"
     mem_limit: 1g

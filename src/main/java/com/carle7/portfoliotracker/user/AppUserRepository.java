@@ -16,6 +16,8 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long> {
     @Query("select distinct u.referenceCurrency from AppUser u")
     List<String> findReferenceCurrencies();
 
+    Optional<AppUser> findByExternalId(String externalId);
+
     @Query("select u from AppUser u where lower(u.email) = lower(:email)")
     Optional<AppUser> findByEmail(@Param("email") String email);
 }

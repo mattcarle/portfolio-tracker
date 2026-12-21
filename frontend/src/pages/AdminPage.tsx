@@ -17,7 +17,7 @@ function UsersCard() {
   const [error, setError] = useState<string | null>(null);
   const { user: me } = useAuth();
   // the user being edited, with the values chosen so far
-  const [editing, setEditing] = useState<{ user: AdminUser; active: boolean; admin: boolean } | null>(null);
+  const [editing, setEditing] = useState<{ user: AdminUser; active: boolean } | null>(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -27,7 +27,7 @@ function UsersCard() {
     setSaving(true);
     setFormError(null);
     try {
-      const saved = await api.updateUser(editing.user.id, { active: editing.active, role: editing.admin ? 'ADMIN' : 'USER' });
+      const saved = await api.updateUser(editing.user.id, { active: editing.active });
       setUsers((all) => (all ?? []).map((u) => (u.id === saved.id ? saved : u)));
       setEditing(null);
     } catch (err) {
@@ -60,7 +60,7 @@ function UsersCard() {
                 <td>{new Date(u.createdAt).toLocaleString()}</td>
                 <td>
                   <button type="button" className="icon-btn" title={`Edit ${u.username}`} aria-label={`Edit ${u.username}`}
-                          onClick={() => { setFormError(null); setEditing({ user: u, active: u.active, admin: u.role === 'ADMIN' }); }}>
+                          onClick={() => { setFormError(null); setEditing({ user: u, active: u.active }); }}>
                     <PencilIcon />
                   </button>
                 </td>
@@ -83,12 +83,8 @@ function UsersCard() {
                          onChange={(e) => setEditing({ ...editing, active: e.target.checked })} />
                   Active
                 </label>
-                <label className="check">
-                  <input type="checkbox" checked={editing.admin} disabled={self}
-                         onChange={(e) => setEditing({ ...editing, admin: e.target.checked })} />
-                  Admin
-                </label>
-                {self && <p className="muted">You cannot deactivate your own account or remove your own admin role.</p>}
+                {self && <p className="muted">You cannot deactivate your own account.</p>}
+                <p className="muted">Roles are managed at the identity provider.</p>
               </>
             );
           })()}

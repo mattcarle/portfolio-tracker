@@ -1,7 +1,6 @@
 -- Reference data for tests (the real currency table is loaded by Liquibase changeset 009).
 -- Hibernate cannot reproduce database defaults, so give created_at the default PostgreSQL has.
 ALTER TABLE app_user ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
-ALTER TABLE auth_token ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP;
 
 INSERT INTO currency (code, numeric_code, name, minor_units, is_fund) VALUES
     ('USD', '840', 'US Dollar', 2, FALSE),
