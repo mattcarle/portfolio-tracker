@@ -1,4 +1,4 @@
-package org.example;
+package org.example.util;
 
 import java.security.SecureRandom;
 import java.util.ArrayList;
@@ -8,7 +8,7 @@ import java.util.List;
 /**
  * Command-line secure password generator.
  *
- * Usage: java org.example.PasswordGenerator [-l length] [-n count]
+ * Usage: java org.example.util.PasswordGenerator [-l length] [-n count]
  *        [--no-upper] [--no-lower] [--no-digits] [--no-symbols] [--no-ambiguous]
  */
 public class PasswordGenerator {
@@ -104,7 +104,7 @@ public class PasswordGenerator {
 
     private static void printUsage() {
         System.err.println("""
-                Usage: java org.example.PasswordGenerator [options]
+                Usage: java org.example.util.PasswordGenerator [options]
                   -l, --length N     Password length (default 16)
                   -n, --count N      Number of passwords to generate (default 1)
                   --no-upper         Exclude uppercase letters
