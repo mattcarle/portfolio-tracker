@@ -132,7 +132,17 @@ export default function HoldingsGraph({ portfolioId, from, to, includeCash, incl
             </linearGradient>
           </defs>
           {axes}
-          <Tooltip formatter={(v) => exactMoney(Number(v))} labelFormatter={labelDate} />
+          {/* the series colour is a gradient, which cannot colour text: the amount is green or red by its sign */}
+          <Tooltip content={({ active, payload, label }) => {
+            if (!active || !payload?.length) return null;
+            const v = Number(payload[0].value);
+            return (
+              <div className="graph-tooltip">
+                <div>{labelDate(label)}</div>
+                <div>Profit &amp; Loss: <strong style={{ color: v > 0 ? GAIN : v < 0 ? LOSS : undefined }}>{exactMoney(v)}</strong></div>
+              </div>
+            );
+          }} />
           <Area type="monotone" dataKey="gain" name="Net Gain/Loss" stroke="url(#gain-stroke)" strokeWidth={2}
                 fill="url(#gain-fill)" baseValue={0} dot={false} />
         </AreaChart>
