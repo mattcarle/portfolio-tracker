@@ -179,7 +179,7 @@ class DemoServiceTest extends DatabaseTestSupport {
         assertThat(DemoService.isDue(s, monday.plusDays(1))).isFalse();   // Tuesday
         s.setLastRestoredAt(monday.plusMinutes(1).atZone(DemoService.LONDON).toOffsetDateTime());
         assertThat(DemoService.isDue(s, monday.plusMinutes(2))).isFalse();
-        s.setLastRestoredAt(OffsetDateTime.now().minusDays(1));
+        s.setLastRestoredAt(monday.minusDays(1).atZone(DemoService.LONDON).toOffsetDateTime());   // restored the day before, not "now": the test must not depend on the date it is run
         assertThat(DemoService.isDue(s, monday.plusMinutes(2))).isTrue();
         s.schedule(java.util.Set.of(), java.time.LocalTime.of(3, 0));
         assertThat(DemoService.isDue(s, monday)).isFalse();
