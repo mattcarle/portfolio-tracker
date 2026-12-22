@@ -37,16 +37,18 @@ function Frame() {
           <NavLink to="/portfolios">Portfolios</NavLink>
           <NavLink to="/transactions">Transactions</NavLink>
           {isAdmin && <NavLink to="/admin">Admin</NavLink>}
-          <button
-            type="button"
-            className="nav-logout"
-            title="Log out"
-            aria-label={`Log out ${user?.username}`}
-            onClick={() => void logout()}
-          >
-            <LogOutIcon size={18} />
+          <div className="nav-account">
             <span className="nav-user">{user?.firstName || user?.username}</span>
-          </button>
+            <button
+              type="button"
+              className="nav-logout"
+              title="Log out"
+              aria-label={`Log out ${user?.firstName || user?.username}`}
+              onClick={() => void logout()}
+            >
+              <LogOutIcon size={26} />
+            </button>
+          </div>
         </nav>
       </header>
       <div className="app-main">

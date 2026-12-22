@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -40,7 +41,14 @@ public class AuthApiController {
     public SessionStatus status(Authentication authentication) {
         boolean loggedIn = authentication != null && authentication.isAuthenticated()
                 && !(authentication instanceof AnonymousAuthenticationToken);
-        return new SessionStatus(loggedIn ? UserInfo.from(authentication, users.findByUsername(authentication.getName()).map(AppUser::getFirstName).orElse(null)) : null);
+        return new SessionStatus(loggedIn ? UserInfo.from(authentication, firstName(authentication)) : null);
+    }
+
+    /** The user's first name: the one stored for them, else the one the identity provider gave at login; null if neither. */
+    private String firstName(Authentication authentication) {
+        String stored = users.findByUsername(authentication.getName()).map(AppUser::getFirstName).orElse(null);
+        if (stored != null && !stored.isBlank()) return stored;
+        return authentication.getPrincipal() instanceof OidcUser oidc ? oidc.getGivenName() : null;
     }
 
     /**
