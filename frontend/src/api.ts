@@ -221,11 +221,24 @@ export interface TransactionUpdate {
   reference: string | null;
 }
 
-export type TransactionType = 'BUY' | 'SELL' | 'DEPOSIT' | 'WITHDRAWAL' | 'INTEREST' | 'DIVIDEND'
+export type TransactionType = 'BUY' | 'SELL' | 'DEPOSIT' | 'WITHDRAWAL' | 'INTEREST' | 'DIVIDEND' | 'FX'
   | 'TRANSFER_INTERNAL_CASH' | 'TRANSFER_INTERNAL_HOLDING' | 'TRANSFER_IN' | 'TRANSFER_OUT';
 
 /** A transaction as listed. Quantity is negative for a sell; security, quantity and price are null for cash. */
+export interface FxTradeInput {
+  date: string;
+  settlementDate: string | null;
+  fromCurrency: string;
+  toCurrency: string;
+  rate: number; // units of toCurrency per unit of fromCurrency
+  fromAmount: number;
+  toAmount: number;
+  reference: string | null;
+}
+
 export interface TransactionItem {
+  /** both sides of an FX trade; null for any other transaction */
+  fx: { fromCurrency: string; fromAmount: number; toCurrency: string; toAmount: number } | null;
   id: number;
   type: TransactionType;
   date: string;
@@ -415,7 +428,18 @@ export const api = {
   listTransactions: (portfolioId: number, currency?: string) =>
     request<TransactionList>('GET',
       `${API}/portfolios/${portfolioId}/transactions${currency ? `?currency=${encodeURIComponent(currency)}` : ''}`),
+  /** The exchange rate on a date as Yahoo has it (units of `to` per unit of `from`). */
+  getFxQuote: (from: string, to: string, date: string) =>
+    request<{ rate: number; rateDate: string }>('GET', `${API}/fx/quote?from=${from}&to=${to}&date=${date}`),
+  createFxTrade: (portfolioId: number, input: FxTradeInput) =>
+    request<TransactionItem>('POST', `${API}/portfolios/${portfolioId}/fx-trades`, { json: input }),
+  updateFxTrade: (portfolioId: number, id: number, input: FxTradeInput) =>
+    request<TransactionItem>('PUT', `${API}/portfolios/${portfolioId}/fx-trades/${id}`, { json: input }),
   listCurrencies: () => request<Currency[]>('GET', `${API}/currencies`),
+  /** The currency the user's totals across currencies are shown in. */
+  getReferenceCurrency: () => request<{ referenceCurrency: string }>('GET', `${API}/settings/reference-currency`),
+  setReferenceCurrency: (referenceCurrency: string) =>
+    request<{ referenceCurrency: string }>('PUT', `${API}/settings/reference-currency`, { json: { referenceCurrency } }),
   /** The cash balances of the portfolio and its sub-portfolios in force on the date (the latest if omitted). */
   getCashBalances: (portfolioId: number, asOfDate?: string) =>
     request<CashSummary>('GET', `${API}/cash?portfolioId=${portfolioId}${asOfDate ? `&asOfDate=${asOfDate}` : ''}`),

@@ -50,6 +50,20 @@ public class FxController {
         return new RateDto(from.trim().toUpperCase(), to.trim().toUpperCase(), on, rate.rate(), rate.date());
     }
 
+    @GetMapping("/quote")
+    @Operation(summary = "Look up an exchange rate",
+            description = "As rate, but asked of Yahoo Finance now rather than read from what is stored (which is used "
+                    + "only if Yahoo has nothing). Nothing is saved. 404 if there is no rate.")
+    public RateDto quote(@RequestParam String from, @RequestParam String to,
+                         @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        if (!from.matches("[A-Za-z]{3}") || !to.matches("[A-Za-z]{3}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Currencies are 3-letter codes.");
+        }
+        FxRateService.Rate rate = fx.quote(from, to, date).orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.NOT_FOUND, "No exchange rate found for " + from + " to " + to + " on " + date + "."));
+        return new RateDto(from.toUpperCase(), to.toUpperCase(), date, rate.rate(), rate.date());
+    }
+
     @GetMapping("/pairs")
     @Operation(summary = "List the currency pairs with rates",
             description = "Each pair that has rates stored: the first and last dates and how many rates there are.")

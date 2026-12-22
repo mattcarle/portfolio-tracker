@@ -10,6 +10,7 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 import com.carle7.portfoliotracker.securities.YahooFinanceClient;
 import com.carle7.portfoliotracker.trades.CashBalanceRepository;
+import com.carle7.portfoliotracker.trades.CurrencyExchangedEvent;
 import com.carle7.portfoliotracker.user.AppUserRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -93,6 +94,47 @@ public class FxRateService {
         } catch (RuntimeException e) {
             log.warn("Could not load FX rates for security {} from {}: {}", event.securityId(), event.tradeDate(), e.toString());
         }
+    }
+
+    /** After an FX trade has committed, makes sure its currencies' rates exist from its date; a failure is only logged. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    void onCurrencyExchanged(CurrencyExchangedEvent event) {
+        if (!loadOnTrade) return;
+        for (String currency : List.of(event.fromCurrency(), event.toCurrency())) {
+            try {
+                loadHistory(currency, event.date());
+            } catch (RuntimeException e) {
+                log.warn("Could not load FX rates for {} from {}: {}", currency, event.date(), e.toString());
+            }
+        }
+    }
+
+    /**
+     * The rate on a date as Yahoo has it now: its latest close in the week up to the date, of the pair or else of the
+     * pair the other way round. If Yahoo has neither or cannot be reached, the stored rate.
+     */
+    public Optional<Rate> quote(String from, String to, LocalDate date) {
+        String base = from.trim().toUpperCase();
+        String quote = to.trim().toUpperCase();
+        if (base.equals(quote)) return Optional.of(new Rate(BigDecimal.ONE, date));
+        try {
+            Optional<Rate> direct = latestClose(base + quote + "=X", date);
+            if (direct.isPresent()) return direct;
+            Optional<Rate> inverse = latestClose(quote + base + "=X", date);
+            if (inverse.isPresent()) {
+                return inverse.map(r -> new Rate(BigDecimal.ONE.divide(r.rate(), SCALE, RoundingMode.HALF_UP), r.date()));
+            }
+        } catch (RuntimeException e) {
+            log.warn("Could not look up the {}/{} rate on {}: {}", base, quote, date, e.toString());
+        }
+        return rate(base, quote, date);
+    }
+
+    private Optional<Rate> latestClose(String symbol, LocalDate date) {
+        return yahoo.closingPrices(symbol, date.minusDays(7), date).closes().stream()
+                .filter(c -> c.close().signum() > 0 && !c.date().isAfter(date))
+                .max(java.util.Comparator.comparing(PriceSource.DailyClose::date))
+                .map(c -> new Rate(c.close(), c.date()));
     }
 
     /**

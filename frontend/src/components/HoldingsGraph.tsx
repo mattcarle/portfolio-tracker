@@ -22,10 +22,12 @@ const GAIN = '#067647';
 const LOSS = '#b42318';
 
 /** Graphs of a portfolio's value over the period from..to (yyyy-mm-dd), in the reference currency. */
-export default function HoldingsGraph({ portfolioId, from, to, includeCash, include }: {
+export default function HoldingsGraph({ portfolioId, from, to, includeCash, include, version }: {
   portfolioId: number; from: string; to: string; includeCash: boolean;
   /** the holdings to count, as "portfolioId:securityId"; undefined for all of them */
   include?: string[];
+  /** changed to fetch the history again */
+  version: number;
 }) {
   const [chartType, setChartType] = useState<ChartType>('value-vs-book');
   // the selection as a string, so that an equal one does not fetch again
@@ -43,7 +45,7 @@ export default function HoldingsGraph({ portfolioId, from, to, includeCash, incl
       .then((h) => { if (!stale) setHistory(h); })
       .catch((err) => { if (!stale) setError(err instanceof Error ? err.message : 'Could not load the graph.'); });
     return () => { stale = true; };
-  }, [portfolioId, from, to, includeCash, includeKey]);
+  }, [portfolioId, from, to, includeCash, includeKey, version]);
 
   const currency = history?.referenceCurrency ?? 'GBP';
   // axis ticks and labels: £400k, £1.2m (the tooltips show the exact amounts)

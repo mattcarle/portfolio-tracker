@@ -783,6 +783,31 @@ export default function HoldingsPage() {
   /** bumped to reload the holdings after the prices have been refreshed */
   const [reload, setReload] = useState(0);
 
+  /** the currency totals are shown in; empty until loaded */
+  const [refCurrency, setRefCurrency] = useState('');
+  const [changingCurrency, setChangingCurrency] = useState(false);
+
+  useEffect(() => {
+    api.getReferenceCurrency().then((r) => setRefCurrency(r.referenceCurrency))
+      .catch(() => { /* the dropdown stays disabled */ });
+  }, []);
+
+  async function changeRefCurrency(code: string) {
+    setChangingCurrency(true);
+    setError(null);
+    try {
+      await api.setReferenceCurrency(code);
+      setRefCurrency(code);
+      // a currency not used before has no exchange rates yet
+      await api.refreshFxRates();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not change the reference currency.');
+    } finally {
+      setReload((n) => n + 1);
+      setChangingCurrency(false);
+    }
+  }
+
   async function getLatestPrices() {
     setRefreshing(true);
     setRefreshNotice(null);
@@ -903,7 +928,7 @@ export default function HoldingsPage() {
       .then((loaded) => { if (!stale) setGrand(loaded); })
       .catch(() => { /* the per-currency tables still show; the grand total is just left out */ });
     return () => { stale = true; };
-  }, [selectedId, asOf, versusDate, showCash, reload, includeKey]);
+  }, [selectedId, asOf, versusDate, showCash, reload, includeKey, refCurrency]);
 
   // the cash balances, loaded when asked for and reloaded when the portfolio or the date changes
   useEffect(() => {
@@ -1054,6 +1079,14 @@ export default function HoldingsPage() {
               <input type="checkbox" checked={showCash} onChange={(e) => setShowCash(e.target.checked)} />
               Show Cash Balance
             </label>
+            {changingCurrency && <p className="muted check" role="status">Getting exchange rates…</p>}
+            <label className="check ref-currency">
+              Ref Currency:
+              <select value={refCurrency} disabled={!refCurrency || changingCurrency || currencies.length === 0}
+                      onChange={(e) => void changeRefCurrency(e.target.value)}>
+                {currencies.map((c) => <option key={c.code} value={c.code} title={c.name}>{c.code}</option>)}
+              </select>
+            </label>
             </div>
           </div>
         </div>
@@ -1094,7 +1127,8 @@ export default function HoldingsPage() {
         <p className="muted">Tick at least one holding to show the {view === 'graph' ? 'graph' : 'holdings'}.</p>
       )}
       {selected && view === 'graph' && asOf && versusDate && versusDate < asOf && !(graphInclude !== undefined && (graphInclude.length === 0 || holdings === null)) && (
-        <HoldingsGraph portfolioId={selected.id} from={versusDate} to={asOf} includeCash={showCash} include={graphInclude} />
+        <HoldingsGraph portfolioId={selected.id} from={versusDate} to={asOf} includeCash={showCash} include={graphInclude}
+                       version={reload} />
       )}
       {selected && view === 'table' && !(graphInclude !== undefined && graphInclude.length === 0) && (
         <section>

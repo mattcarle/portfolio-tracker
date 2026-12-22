@@ -188,3 +188,9 @@ databaseChangeLog:
       changes:
         - sqlFile:
             path: db/changelog/023-demo.sql
+  - changeSet:
+      id: 024-fx-trade
+      author: portfolio-tracker
+      changes:
+        - sqlFile:
+            path: db/changelog/024-fx-trade.sql

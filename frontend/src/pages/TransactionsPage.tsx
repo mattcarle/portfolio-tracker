@@ -16,6 +16,7 @@ const TYPES: { value: TransactionType; label: string }[] = [
   { value: 'WITHDRAWAL', label: 'Withdrawal' },
   { value: 'INTEREST', label: 'Interest' },
   { value: 'DIVIDEND', label: 'Dividend' },
+  { value: 'FX', label: 'FX' },
   { value: 'TRANSFER_INTERNAL_CASH', label: 'Internal Cash Transfer' },
   { value: 'TRANSFER_INTERNAL_HOLDING', label: 'Internal Holding Transfer' },
   { value: 'TRANSFER_IN', label: 'Transfer In' },
@@ -25,6 +26,8 @@ const TYPES: { value: TransactionType; label: string }[] = [
 type TradeField = 'quantity' | 'price' | 'amount';
 
 type Tab = 'trade' | 'cash' | 'transfer' | 'dividend';
+
+type FxField = 'rate' | 'from' | 'to';
 
 const TABS: { value: Tab; label: string }[] = [
   { value: 'trade', label: 'Trade' },
@@ -36,9 +39,9 @@ const TABS: { value: Tab; label: string }[] = [
 /** The value of the Security drop-down's entry that opens the security lookup. */
 const NEW_SECURITY = 'new';
 
-/** The default settlement date: the date itself for cash and transfers, 2 working days later for a trade or dividend. */
-function defaultSettlement(date: string, tab: Tab): string {
-  return tab === 'cash' || tab === 'transfer' ? date : addWorkingDays(date, 2);
+/** The default settlement date: the date itself for cash and transfers, 2 working days later for a trade, dividend or FX. */
+function defaultSettlement(date: string, tab: Tab, fx: boolean): string {
+  return !fx && (tab === 'cash' || tab === 'transfer') ? date : addWorkingDays(date, 2);
 }
 
 const TRADE_FIELDS: TradeField[] = ['quantity', 'price', 'amount'];
@@ -59,6 +62,24 @@ function derive(field: TradeField, given: Record<TradeField, string>, minorUnits
   if (field === 'amount') return q !== null && p !== null ? (q * p).toFixed(minorUnits) : '';
   if (field === 'quantity') return a !== null && p !== null && p > 0 ? trimmed(a / p) : '';
   return a !== null && q !== null && q > 0 ? trimmed(a / q) : '';
+}
+
+const FX_FIELDS: FxField[] = ['rate', 'from', 'to'];
+/** up to 14 integer and 10 decimal digits */
+const RATE_RE = /^\d{1,14}(\.\d{1,10})?$/;
+
+/** A rate with at most 10 decimal places, without trailing zeros. */
+const rateString = (n: number) => n.toFixed(10).replace(/\.?0+$/, '');
+
+/** The FX field that is not given, worked out from the other two: to = from x rate ('' if they are not both usable). */
+function deriveFx(field: FxField, given: Record<FxField, string>, fromUnits: number, toUnits: number): string {
+  const num = (f: FxField) => (NUMBER_RE.test(given[f].trim()) ? Number(given[f]) : null);
+  const rate = num('rate');
+  const from = num('from');
+  const to = num('to');
+  if (field === 'to') return from !== null && rate !== null ? (from * rate).toFixed(toUnits) : '';
+  if (field === 'from') return to !== null && rate !== null && rate > 0 ? (to / rate).toFixed(fromUnits) : '';
+  return to !== null && from !== null && from > 0 ? rateString(to / from) : '';
 }
 
 const typeLabel = (t: TransactionType) => TYPES.find((x) => x.value === t)?.label ?? t;
@@ -122,6 +143,14 @@ export default function TransactionsPage() {
   /** bumped to look the suggested price up again (after a transaction is recorded) */
   const [suggestAgain, setSuggestAgain] = useState(0);
   const [edited, setEdited] = useState<TradeField[]>([]);
+  // FX: the currency sold is cashCurrency, and the rate is units bought per unit sold
+  const [toCurrency, setToCurrency] = useState('');
+  const [fxTyped, setFxTyped] = useState<Record<FxField, string>>({ rate: '', from: '', to: '' });
+  /** the FX fields the user edited last, the most recent last (at most 2); the third is worked out from them */
+  const [fxEdited, setFxEdited] = useState<FxField[]>([]);
+  /** the day the looked-up rate is for; null if none has been found */
+  const [quoteDate, setQuoteDate] = useState<string | null>(null);
+  const [quoteStatus, setQuoteStatus] = useState<'loading' | 'failed' | null>(null);
   const [reference, setReference] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -176,6 +205,7 @@ export default function TransactionsPage() {
   const holdingTransfer = type === 'TRANSFER_INTERNAL_HOLDING';
   const cashTransfer = type === 'TRANSFER_INTERNAL_CASH';
   const internalTransfer = holdingTransfer || cashTransfer;
+  const fx = type === 'FX';
 
   // the cash balances, reloaded when a transaction has been recorded, edited or deleted
   useEffect(() => {
@@ -196,14 +226,14 @@ export default function TransactionsPage() {
   // the settlement date defaults to 2 working days after a trade, and to the date itself for cash
   useEffect(() => {
     if (editing || settlementTyped || !date) return;
-    setSettlementDate(defaultSettlement(date, tab));
-  }, [editing, settlementTyped, settlementDate, date, tab]);
+    setSettlementDate(defaultSettlement(date, tab, fx));
+  }, [editing, settlementTyped, settlementDate, date, tab, fx]);
 
   /** The user changes the date: the settlement date goes back to its default for the new date. */
   function changeDate(value: string) {
     setDate(value);
     setSettlementTyped(false);
-    if (value) setSettlementDate(defaultSettlement(value, tab));
+    if (value) setSettlementDate(defaultSettlement(value, tab, fx));
   }
 
   // a new trade: fill in the price of the chosen security on the date whenever either changes
@@ -231,6 +261,60 @@ export default function TransactionsPage() {
   const depositCurrency = cashCurrency || list?.currency || '';
   const currency = trade || dividend || holdingTransfer ? security?.currency ?? '' : depositCurrency;
   const minorUnits = currencies.find((c) => c.code === currency)?.minorUnits ?? 2;
+
+  // a new FX trade: look the rate up whenever the currencies or the date change (an edited one, only if they do)
+  useEffect(() => {
+    setQuoteDate(null);
+    setQuoteStatus(null);
+    if (!fx || !depositCurrency || !toCurrency || depositCurrency === toCurrency || !date) return;
+    if (editing?.fx && editing.fx.fromCurrency === depositCurrency && editing.fx.toCurrency === toCurrency && editing.date === date) return;
+    let stale = false;
+    setQuoteStatus('loading');
+    // a rate for other currencies or another day no longer applies
+    setFxTyped((t) => ({ ...t, rate: '' }));
+    api.getFxQuote(depositCurrency, toCurrency, date)
+      .then((q) => {
+        if (stale) return;
+        setQuoteStatus(null);
+        setQuoteDate(q.rateDate);
+        setFxTyped((t) => ({ ...t, rate: rateString(q.rate) }));
+        // the looked-up rate is one of the givens: keep the amount sold (else the amount bought)
+        setFxEdited((prev) => {
+          const amounts = prev.filter((f) => f !== 'rate');
+          return amounts.includes('from') ? ['from', 'rate'] : amounts.length ? [amounts[amounts.length - 1], 'rate'] : ['rate'];
+        });
+      })
+      .catch(() => { if (!stale) setQuoteStatus('failed'); });
+    return () => { stale = true; };
+  }, [editing, fx, depositCurrency, toCurrency, date, suggestAgain]);
+
+  const toMinorUnits = currencies.find((c) => c.code === toCurrency)?.minorUnits ?? 2;
+  const fxDerived = fxEdited.length === 2 ? FX_FIELDS.find((f) => !fxEdited.includes(f)) ?? null : null;
+  const fxValues = { ...fxTyped };
+  if (fxDerived) fxValues[fxDerived] = deriveFx(fxDerived, fxTyped, minorUnits, toMinorUnits);
+
+  /** The user edits an FX field: it becomes one of the two givens. */
+  function editFx(field: FxField, value: string) {
+    // keep what is showing, so that the other given does not change under the user
+    setFxTyped({ ...fxValues, [field]: value });
+    setFxEdited((prev) => {
+      // on a trade being edited all three are stored: the rate is kept for an amount, the amount sold for a rate
+      const base: FxField[] = prev.length ? prev : editing ? [field === 'rate' ? 'from' : 'rate'] : [];
+      return [...base.filter((f) => f !== field), field].slice(-2);
+    });
+  }
+
+  /** What is wrong with an FX trade, or null. */
+  function fxProblem(): string | null {
+    if (!depositCurrency || !toCurrency) return 'Choose the two currencies.';
+    if (depositCurrency === toCurrency) return 'Choose two different currencies.';
+    if (!RATE_RE.test(fxValues.rate.trim()) || Number(fxValues.rate) <= 0) return 'Enter a rate greater than zero (up to 10 decimal places).';
+    for (const [text, code, units] of [[fxValues.from, depositCurrency, minorUnits], [fxValues.to, toCurrency, toMinorUnits]] as const) {
+      if (!AMOUNT_RE.test(text.trim()) || Number(text) <= 0) return `Enter the ${code} amount.`;
+      if ((text.trim().split('.')[1]?.length ?? 0) > units) return `${code} amounts allow up to ${units} decimal places.`;
+    }
+    return null;
+  }
 
   // a sale: what is held of each security on the date, reloaded when the type or the date changes
   const selling = isOutgoing(type);   // a sale or a transfer out
@@ -272,19 +356,25 @@ export default function TransactionsPage() {
   // a transfer or withdrawal: the cash this portfolio has in the chosen currency on the chosen date
   useEffect(() => {
     setAvailable(null);
-    if (portfolioId === null || !(cashTransfer || type === 'WITHDRAWAL') || !depositCurrency || !date) return;
+    if (portfolioId === null || !(cashTransfer || type === 'WITHDRAWAL' || fx) || !depositCurrency || !date) return;
     let stale = false;
     api.getCashBalances(portfolioId, date)
       .then((c) => {
         if (stale) return;
         const balance = c.balances.filter((b) => b.currency === depositCurrency).reduce((n, b) => n + b.amount, 0);
         // the edited transaction counts in the balance only if it is dated on or before the date asked about
-        const own = editing !== null && editing.currency.trim() === depositCurrency && editing.date <= date ? editing.amount : 0;
+        let own = 0;
+        if (editing !== null && editing.date <= date) {
+          if (editing.fx) {
+            own = editing.fx.fromCurrency === depositCurrency ? -editing.fx.fromAmount
+              : editing.fx.toCurrency === depositCurrency ? editing.fx.toAmount : 0;
+          } else if (editing.currency.trim() === depositCurrency) own = editing.amount;
+        }
         setAvailable(balance - own);
       })
       .catch(() => { /* the balance is only a hint */ });
     return () => { stale = true; };
-  }, [portfolioId, cashTransfer, type, depositCurrency, date, reload, editing]);
+  }, [portfolioId, cashTransfer, fx, type, depositCurrency, date, reload, editing]);
 
   // Quantity, price and amount of a trade: given two of them, the third is worked out. The two the user edited last
   // are the givens; a suggested price counts as one while the user has edited at most one other field.
@@ -324,6 +414,7 @@ export default function TransactionsPage() {
       if (!AMOUNT_RE.test(effective.amount.trim())) return 'Enter the amount of the trade.';
       return null;
     }
+    if (fx) return fxProblem();
     if (internalTransfer && !toPortfolioId) return 'Choose the portfolio to transfer to.';
     if (holdingTransfer) return security && heldOf(security.id) > 0 ? null : 'Choose the holding to transfer.';
     if (dividend) {
@@ -354,6 +445,13 @@ export default function TransactionsPage() {
     setSettlementTyped(false);
     setCashCurrency('');
     setToPortfolioId('');
+    clearFx();
+  }
+
+  function clearFx() {
+    setToCurrency('');
+    setFxTyped({ rate: '', from: '', to: '' });
+    setFxEdited([]);
   }
 
   function chooseTab(next: Tab) {
@@ -376,7 +474,12 @@ export default function TransactionsPage() {
     setPriceTyped(true);
     setTradeAmount('');
     setEdited(['quantity', 'price']);   // the amount follows from them
-    setCashCurrency(t.currency);
+    setCashCurrency(t.fx?.fromCurrency ?? t.currency);
+    setToCurrency(t.fx?.toCurrency ?? '');
+    setFxTyped(t.fx
+      ? { rate: t.price === null ? '' : rateString(t.price), from: String(t.fx.fromAmount), to: String(t.fx.toAmount) }
+      : { rate: '', from: '', to: '' });
+    setFxEdited([]);
     setAmountText(String(Math.abs(t.amount)));
     setReference(t.reference ?? '');
     setError(null);
@@ -415,6 +518,30 @@ export default function TransactionsPage() {
     setError(null);
     setNotice(null);
     try {
+      if (fx) {
+        const input = {
+          date,
+          settlementDate: settlementDate || null,
+          fromCurrency: depositCurrency,
+          toCurrency,
+          rate: Number(Number(fxValues.rate).toFixed(10)),
+          fromAmount: Number(fxValues.from),
+          toAmount: Number(fxValues.to),
+          reference: reference.trim() || null,
+        };
+        if (editing) {
+          await api.updateFxTrade(portfolioId, editing.id, input);
+          setEditing(null);
+          setDate(today());
+        } else {
+          await api.createFxTrade(portfolioId, input);
+        }
+        setNotice(editing ? 'Transaction updated.' : 'FX recorded.');
+        clearForm();
+        setListCurrency(depositCurrency);
+        setReload((n) => n + 1);
+        return;
+      }
       if (editing) {
         await api.updateTransaction(portfolioId, editing.id, {
           date,
@@ -503,7 +630,9 @@ export default function TransactionsPage() {
   const quantityText = (t: TransactionItem) =>
     t.quantity === null ? '' : Math.abs(t.quantity).toLocaleString(undefined, { maximumFractionDigits: 6 });
   const priceText = (t: TransactionItem) =>
-    t.price === null ? '' : t.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 });
+    t.price === null ? '' : t.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: t.fx ? 10 : 6 });
+  /** The security of a transaction, or the currencies of an FX trade. */
+  const subject = (t: TransactionItem) => (t.fx ? `${t.fx.fromCurrency} → ${t.fx.toCurrency}` : t.securityName ?? '');
 
   /** The edit and delete buttons of a transaction, in the table and on the cards. */
   const rowActions = (t: TransactionItem) => (
@@ -641,6 +770,35 @@ export default function TransactionsPage() {
     </div>
   );
 
+  const fxCurrencyField = (id: string, label: string, value: string, onChange: (code: string) => void, without = '') => (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Choose a currency…</option>
+        {currencies.filter((c) => c.code !== without).map((c) => <option key={c.code} value={c.code}>{c.code} — {c.name}</option>)}
+      </select>
+    </div>
+  );
+
+  const fxInput = (field: FxField, label: string) => (
+    <div className="field">
+      <label htmlFor={`tx-fx-${field}`}>{label}</label>
+      <input id={`tx-fx-${field}`} value={fxValues[field]} inputMode="decimal" maxLength={25}
+             placeholder={field === 'rate' && quoteStatus === 'loading' ? 'Looking up…' : '0.00'}
+             onChange={(e) => editFx(field, e.target.value)} />
+      {field === 'rate' && quoteStatus === 'failed' && <p className="muted">No rate found: enter it, or both amounts.</p>}
+      {field === 'rate' && quoteDate && fxDerived !== 'rate' && !fxEdited.slice(-1).includes('rate') && (
+        <p className="muted">Yahoo rate of {localeDate(quoteDate)}</p>
+      )}
+      {field === 'from' && depositCurrency && date && available !== null && (
+        <p className={Number(fxValues.from) > available ? 'muted loss' : 'muted'}>
+          Available: {fixed(available, minorUnits)} {depositCurrency}
+          {available > 0 && allLink(() => editFx('from', available.toFixed(minorUnits)))}
+        </p>
+      )}
+    </div>
+  );
+
   return (
     <main className="page">
       <h1>Transactions</h1>
@@ -706,7 +864,7 @@ export default function TransactionsPage() {
               </select>
             </div>
 
-            {tab === 'cash' && currencyField}
+            {tab === 'cash' && !fx && currencyField}
             {internalTransfer && <>{toPortfolioField}{holdingTransfer ? holdingField : currencyField}</>}
 
             {dividend && securityField}
@@ -716,7 +874,7 @@ export default function TransactionsPage() {
               <DatePicker id="tx-date" value={date} onChange={changeDate} />
             </div>
 
-            {tab === 'cash' && amountField}
+            {tab === 'cash' && !fx && amountField}
 
             <div className="field">
               <label htmlFor="tx-settlement">Settlement Date</label>
@@ -725,6 +883,16 @@ export default function TransactionsPage() {
             </div>
 
             {trade && securityField}
+
+            {fx && (
+              <>
+                {fxCurrencyField('tx-fx-from-ccy', 'From Currency', depositCurrency, setCashCurrency)}
+                {fxCurrencyField('tx-fx-to-ccy', 'To Currency', toCurrency, setToCurrency, depositCurrency)}
+                {fxInput('rate', depositCurrency && toCurrency ? `Rate (${toCurrency} per 1 ${depositCurrency})` : 'Rate')}
+                {fxInput('from', `${depositCurrency || 'From'} Amount`)}
+                {fxInput('to', `${toCurrency || 'To'} Amount`)}
+              </>
+            )}
 
             {trade && (
               <>
@@ -805,10 +973,10 @@ export default function TransactionsPage() {
                       <strong>{typeLabel(t.type)}</strong>
                       <span className="muted">{localeDate(t.date)}</span>
                     </div>
-                    {t.securityName && <p className="tx-security">{t.securityName}</p>}
+                    {subject(t) && <p className="tx-security">{subject(t)}</p>}
                     <dl className="tx-grid">
                       {t.quantity !== null && <div><dt>Quantity</dt><dd>{quantityText(t)}</dd></div>}
-                      {t.price !== null && <div><dt>Price</dt><dd>{priceText(t)}</dd></div>}
+                      {t.price !== null && <div><dt>{t.fx ? 'Rate' : 'Price'}</dt><dd>{priceText(t)}</dd></div>}
                       <div><dt>Amount</dt><dd>{fixed(t.amount, listDigits, true)}</dd></div>
                       <div><dt>Balance</dt><dd>{fixed(t.runningBalance, listDigits)}</dd></div>
                     </dl>
@@ -844,7 +1012,7 @@ export default function TransactionsPage() {
                         <td>{typeLabel(t.type)}</td>
                         <td className="nowrap">{localeDate(t.date)}</td>
                         <td className="nowrap">{t.settlementDate ? localeDate(t.settlementDate) : ''}</td>
-                        <td>{t.securityName ?? ''}</td>
+                        <td>{subject(t)}</td>
                         <td className="num">{quantityText(t)}</td>
                         <td className="num">{priceText(t)}</td>
                         <td className="num nowrap">{fixed(t.amount, listDigits, true)}</td>

@@ -70,8 +70,14 @@ public class TransactionService {
                 .filter(id -> id != null).collect(Collectors.toSet());
         Map<Long, Security> byId = securities.findAllById(securityIds).stream()
                 .collect(Collectors.toMap(Security::getId, Function.identity()));
-        return new TransactionListDto(selected, currencies,
-                rows.stream().map(t -> TransactionDto.from(t, byId.get(t.getSecurityId()))).toList());
+        // the other leg of each FX trade, which is in another currency
+        Map<Long, PortfolioTransaction> otherLegs = transactions.findAllById(rows.stream()
+                        .filter(PortfolioTransaction::isFx).map(PortfolioTransaction::getLinkedTransactionId).toList())
+                .stream().collect(Collectors.toMap(PortfolioTransaction::getId, Function.identity()));
+        return new TransactionListDto(selected, currencies, rows.stream()
+                .map(t -> TransactionDto.from(t, byId.get(t.getSecurityId()),
+                        t.isFx() ? TransactionDto.Fx.of(t, otherLegs.get(t.getLinkedTransactionId())) : null))
+                .toList());
     }
 
     /**
@@ -85,6 +91,9 @@ public class TransactionService {
         PortfolioTransaction tx = find(portfolioId, id);
         if (tx.isCashTransfer() || tx.isHoldingTransfer()) {
             throw bad("A transfer cannot be edited: delete it and enter it again.");
+        }
+        if (tx.isFx()) {
+            throw bad("Edit an FX trade through its FX trade endpoint.");
         }
         LocalDate oldDate = tx.getDate();
         String oldCurrency = tx.getCurrency().trim();

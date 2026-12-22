@@ -27,6 +27,7 @@ public class PortfolioTransaction {
     public static final String TYPE_TRANSFER_INTERNAL_HOLDING = "TRANSFER_INTERNAL_HOLDING";
     public static final String TYPE_TRANSFER_IN = "TRANSFER_IN";
     public static final String TYPE_TRANSFER_OUT = "TRANSFER_OUT";
+    public static final String TYPE_FX = "FX";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -52,7 +53,7 @@ public class PortfolioTransaction {
     @Column(precision = 20, scale = 6)
     private BigDecimal quantity;
 
-    @Column(precision = 20, scale = 6)
+    @Column(precision = 24, scale = 10)
     private BigDecimal price;
 
     private String reference;
@@ -122,6 +123,9 @@ public class PortfolioTransaction {
 
     /** One leg of the transfer of cash between portfolios. */
     public boolean isCashTransfer() { return TYPE_TRANSFER_INTERNAL_CASH.equals(type); }
+
+    /** One leg of the exchange of one currency for another. */
+    public boolean isFx() { return TYPE_FX.equals(type); }
 
     /** Whether the transaction changes the quantity held of its security. */
     public boolean movesQuantity() { return isTrade() || isHoldingTransfer() || isExternalTransfer(); }
