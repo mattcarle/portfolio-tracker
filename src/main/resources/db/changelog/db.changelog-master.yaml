@@ -182,3 +182,9 @@ databaseChangeLog:
       changes:
         - sqlFile:
             path: db/changelog/022-external-id.sql
+  - changeSet:
+      id: 023-demo
+      author: portfolio-tracker
+      changes:
+        - sqlFile:
+            path: db/changelog/023-demo.sql

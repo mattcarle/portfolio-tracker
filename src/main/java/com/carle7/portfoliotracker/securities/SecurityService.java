@@ -1,5 +1,6 @@
 package com.carle7.portfoliotracker.securities;
 
+import com.carle7.portfoliotracker.user.AppUserRepository;
 import com.carle7.portfoliotracker.currencies.CurrencyRepository;
 import com.carle7.portfoliotracker.securities.SecurityResult.Identifiers;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -21,8 +22,11 @@ public class SecurityService {
     private final SecurityRepository repository;
     private final CurrencyRepository currencies;
     private final PriceRepository prices;
+    private final AppUserRepository users;
 
-    public SecurityService(SecurityRepository repository, CurrencyRepository currencies, PriceRepository prices) {
+    public SecurityService(SecurityRepository repository, CurrencyRepository currencies, PriceRepository prices,
+                           AppUserRepository users) {
+        this.users = users;
         this.repository = repository;
         this.prices = prices;
         this.currencies = currencies;
@@ -41,10 +45,16 @@ public class SecurityService {
     }
 
     public SecurityDto create(SecurityRequest req) {
+        return create(req, null);
+    }
+
+    /** Creates a security, recording the user who added it (by user name; may be null). */
+    public SecurityDto create(SecurityRequest req, String username) {
         Map<IdentifierType, String> ids = normalizedIdentifiers(req.identifiers());
         checkNoConflict(ids, null);
         Security s = new Security(req.name().trim(), req.type(), validCurrency(req), exchange(req), priceDivisor(req), active(req));
         if (req.preferredSource() != null) s.setPreferredSource(req.preferredSource());
+        if (username != null) users.findByUsername(username).ifPresent(u -> s.setCreatedBy(u.getId()));
         ids.forEach(s::setIdentifier);
         return save(s);
     }

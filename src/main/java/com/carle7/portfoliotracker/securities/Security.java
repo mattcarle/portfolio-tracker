@@ -49,6 +49,10 @@ public class Security {
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
 
+    /** The user who added the security (null if unknown); lets the Demo user's additions be cleaned up. */
+    @Column(name = "created_by")
+    private Long createdBy;
+
     @OneToMany(mappedBy = "security", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Identifier> identifiers = new ArrayList<>();
 
@@ -88,6 +92,8 @@ public class Security {
     }
 
     public Long getId() { return id; }
+    public Long getCreatedBy() { return createdBy; }
+    public void setCreatedBy(Long createdBy) { this.createdBy = createdBy; }
     public String getName() { return name; }
     public SecurityType getType() { return type; }
     public String getCurrency() { return currency; }

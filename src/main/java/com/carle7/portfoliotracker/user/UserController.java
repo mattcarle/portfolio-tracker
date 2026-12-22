@@ -31,7 +31,9 @@ public class UserController {
     @GetMapping
     @Operation(summary = "List all users")
     public List<UserResponse> list() {
-        return users.findAll().stream().map(UserResponse::from).toList();
+        return users.findAll().stream()
+                .filter(u -> !com.carle7.portfoliotracker.demo.DemoService.TEMPLATE_USERNAME.equals(u.getUsername()))
+                .map(UserResponse::from).toList();
     }
 
     @PutMapping("/{id}")

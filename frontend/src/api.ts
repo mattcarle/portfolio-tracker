@@ -18,6 +18,19 @@ export interface AdminUser {
   createdAt: string;
 }
 
+export type DayName = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY';
+
+/** The state of the Demo account; restoreTime is London time, "HH:mm". */
+export interface DemoStatus {
+  demoEmail: string;
+  demoUserExists: boolean;
+  templateExists: boolean;
+  templateUpdatedAt: string | null;
+  lastRestoredAt: string | null;
+  restoreDays: DayName[];
+  restoreTime: string;
+}
+
 export interface SecurityResult {
   name: string;
   identifiers: {
@@ -354,6 +367,11 @@ export const api = {
   listUsers: () => request<AdminUser[]>('GET', `${API}/users`),
   updateUser: (id: number, input: { active: boolean }) =>
     request<AdminUser>('PUT', `${API}/users/${id}`, { json: input }),
+  demoStatus: () => request<DemoStatus>('GET', `${API}/demo`),
+  useCurrentDataAsDemoTemplate: () => request<DemoStatus>('POST', `${API}/demo/template`),
+  restoreDemoData: () => request<DemoStatus>('POST', `${API}/demo/restore`),
+  setDemoSchedule: (input: { days: DayName[]; time: string }) =>
+    request<DemoStatus>('PUT', `${API}/demo/schedule`, { json: input }),
   searchSecurities: (q: string) =>
     request<SecurityResult[]>('GET', `${API}/securities/search?q=${encodeURIComponent(q)}`),
   ftSearch: (q: string) => request<FtQuote[]>('GET', `${API}/securities/ft-search?q=${encodeURIComponent(q)}`),

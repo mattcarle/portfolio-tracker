@@ -66,6 +66,7 @@ public class SecurityConfig {
                 // public: auth API (the SPA itself is served by the frontend's Caddy, not this app)
                 .requestMatchers("/api/auth/**", "/error", "/actuator/health").permitAll()
                 .requestMatchers("/api/users", "/api/users/**").hasRole("ADMIN")
+                .requestMatchers("/api/demo", "/api/demo/**").hasRole("ADMIN")
                 // maintaining the securities is for the administrator (everyone can list them, search, add one from a
                 // transaction and refresh the latest prices)
                 .requestMatchers(HttpMethod.PUT, "/api/securities/*").hasRole("ADMIN")

@@ -3,6 +3,7 @@ package com.carle7.portfoliotracker.securities;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -165,8 +166,8 @@ public class SecurityController {
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Create a security",
             description = "Fails with 409 if any identifier already belongs to another security.")
-    public SecurityDto create(@Valid @RequestBody SecurityRequest request) {
-        return securities.create(request);
+    public SecurityDto create(Authentication auth, @Valid @RequestBody SecurityRequest request) {
+        return securities.create(request, auth.getName());
     }
 
     @PutMapping("/{id}")

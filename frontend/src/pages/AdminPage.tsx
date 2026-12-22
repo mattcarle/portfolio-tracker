@@ -1,15 +1,16 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/AuthContext';
-import { api, type AdminUser } from '../api';
+import { api, type AdminUser, type DayName, type DemoStatus } from '../api';
 import { PencilIcon } from '../components/icons';
-import { Card, FormError } from '../components/ui';
+import { Card, ConfirmDialog, FormError } from '../components/ui';
 import SecurityLookupPage from './SecurityLookupPage';
 
-type Tab = 'users' | 'securities';
+type Tab = 'users' | 'securities' | 'demo';
 
 const TABS: { value: Tab; label: string }[] = [
   { value: 'users', label: 'Users' },
   { value: 'securities', label: 'Securities' },
+  { value: 'demo', label: 'Demo' },
 ];
 
 function UsersCard() {
@@ -97,6 +98,120 @@ function UsersCard() {
   );
 }
 
+const DAYS: { value: DayName; label: string }[] = [
+  { value: 'MONDAY', label: 'Mon' }, { value: 'TUESDAY', label: 'Tue' }, { value: 'WEDNESDAY', label: 'Wed' },
+  { value: 'THURSDAY', label: 'Thu' }, { value: 'FRIDAY', label: 'Fri' }, { value: 'SATURDAY', label: 'Sat' },
+  { value: 'SUNDAY', label: 'Sun' },
+];
+
+function when(iso: string | null): string {
+  return iso ? new Date(iso).toLocaleString() : 'never';
+}
+
+/**
+ * The Demo account: the template its data is restored from, restoring it now, and when it is restored automatically.
+ * Both overwrites ask for confirmation first.
+ */
+function DemoCard() {
+  const [status, setStatus] = useState<DemoStatus | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [days, setDays] = useState<DayName[]>([]);
+  const [time, setTime] = useState('03:00');
+  const [confirm, setConfirm] = useState<'template' | 'restore' | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  function show(s: DemoStatus) {
+    setStatus(s);
+    setDays(s.restoreDays);
+    setTime(s.restoreTime);
+  }
+
+  useEffect(() => {
+    api.demoStatus().then(show).catch((e) => setError(e instanceof Error ? e.message : 'Failed to load the Demo settings'));
+  }, []);
+
+  async function run(action: () => Promise<DemoStatus>, done: string) {
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      show(await action());
+      setMessage(done);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'That did not work.');
+    } finally {
+      setBusy(false);
+      setConfirm(null);
+    }
+  }
+
+  function toggle(day: DayName) {
+    setDays((all) => (all.includes(day) ? all.filter((d) => d !== day) : [...all, day]));
+  }
+
+  const scheduleChanged = status !== null
+    && (time !== status.restoreTime || days.length !== status.restoreDays.length || days.some((d) => !status.restoreDays.includes(d)));
+
+  return (
+    <Card title="Demo account" wide as="section"
+          subtitle="Anyone can try the app as the Demo user without registering. Its data is reset from the Demo Template.">
+      <FormError message={error} />
+      {message && <p className="muted" role="status">{message}</p>}
+      {!error && status === null && <p className="muted">Loading…</p>}
+      {status && (
+        <>
+          <p>
+            Demo user: <strong>{status.demoEmail}</strong>{' '}
+            {status.demoUserExists ? '' : '(not created yet: it is created the first time its data is restored)'}
+            <br />
+            Demo Template last updated: {status.templateExists ? when(status.templateUpdatedAt) : 'no template yet'}
+            <br />
+            Demo data last restored: {when(status.lastRestoredAt)}
+          </p>
+          <div className="panel">
+            <h2>Template and restore</h2>
+            <button type="button" className="btn" disabled={busy} onClick={() => setConfirm('template')}>
+              Use Current Data as Template
+            </button>{' '}
+            <button type="button" className="btn" disabled={busy || !status.templateExists} onClick={() => setConfirm('restore')}>
+              Restore Demo Data Now
+            </button>
+          </div>
+          <form className="panel" onSubmit={(e) => { e.preventDefault(); run(() => api.setDemoSchedule({ days, time }), 'Schedule saved.'); }}>
+            <h2>Restore Demo Data schedule</h2>
+            <fieldset className="check-list">
+              <legend>Days</legend>
+              {DAYS.map((d) => (
+                <label key={d.value} className="check">
+                  <input type="checkbox" checked={days.includes(d.value)} onChange={() => toggle(d.value)} />
+                  {d.label}
+                </label>
+              ))}
+            </fieldset>
+            <label>
+              Time of day (London time)
+              <input type="time" value={time} required onChange={(e) => setTime(e.target.value)} />
+            </label>
+            {days.length === 0 && <p className="muted">No days chosen: the Demo data is never restored automatically.</p>}
+            <button className="btn" type="submit" disabled={busy || !scheduleChanged || !time}>Save schedule</button>
+          </form>
+        </>
+      )}
+      <ConfirmDialog open={confirm === 'template'} title="Use current data as template?" confirmLabel="Overwrite template" danger
+                     onCancel={() => setConfirm(null)}
+                     onConfirm={() => run(api.useCurrentDataAsDemoTemplate, 'The Demo Template now holds your data.')}>
+        <p>Are you sure? All data in the Demo Template will be overwritten with your portfolios, holdings, transactions and cash.</p>
+      </ConfirmDialog>
+      <ConfirmDialog open={confirm === 'restore'} title="Restore Demo data now?" confirmLabel="Restore Demo data" danger
+                     onCancel={() => setConfirm(null)}
+                     onConfirm={() => run(api.restoreDemoData, 'The Demo data was restored from the template.')}>
+        <p>Are you sure? All data of the Demo user will be overwritten with the Demo Template, and securities, prices and exchange rates that only the Demo user added will be deleted.</p>
+      </ConfirmDialog>
+    </Card>
+  );
+}
+
 /** The administrator's page: the users, and the securities (tracked securities and prices, lookup and exchange rates). */
 export default function AdminPage() {
   const [tab, setTab] = useState<Tab>('users');
@@ -113,7 +228,7 @@ export default function AdminPage() {
           ))}
         </div>
       </div>
-      {tab === 'users' ? <UsersCard /> : <SecurityLookupPage />}
+      {tab === 'users' ? <UsersCard /> : tab === 'demo' ? <DemoCard /> : <SecurityLookupPage />}
     </div>
   );
 }

@@ -49,7 +49,7 @@ public abstract class DatabaseTestSupport {
     void emptyTables() {
         TestYahooConfig.quiet(yahoo);
         TestYahooConfig.quiet(ft);
-        for (String table : List.of("fx_rate", "price", "transaction", "cash_balance", "holding", "identifier", "security",
+        for (String table : List.of("demo_settings", "fx_rate", "price", "transaction", "cash_balance", "holding", "identifier", "security",
                 "portfolio", "app_user")) {
             jdbc.update("delete from " + table);
         }
