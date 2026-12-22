@@ -2,6 +2,7 @@ import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { PortfolioProvider, usePortfolios } from '../PortfolioContext';
 import { indentedLabel } from '../portfolios';
+import { LogOutIcon } from './icons';
 
 /** The page frame for logged-in users: a navigation bar along the top, with the current page beneath it. */
 export default function AppLayout() {
@@ -39,11 +40,12 @@ function Frame() {
           <button
             type="button"
             className="nav-logout"
-            title={`Log out ${user?.username}`}
+            title="Log out"
             aria-label={`Log out ${user?.username}`}
             onClick={() => void logout()}
           >
-            Log out
+            <LogOutIcon size={18} />
+            <span className="nav-user">{user?.firstName || user?.username}</span>
           </button>
         </nav>
       </header>

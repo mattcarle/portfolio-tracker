@@ -2,6 +2,8 @@ export type Role = 'ADMIN' | 'USER';
 
 export interface UserInfo {
   username: string;
+  /** may be missing for an account with no name */
+  firstName?: string | null;
   role: Role;
 }
 

@@ -17,11 +17,11 @@ public final class Dtos {
     public record ValidationError(String message, Map<String, String> fieldErrors) {
     }
 
-    /** {@code username} is the local user name (the email address for everyone but the old bootstrap account). */
-    public record UserInfo(String username, Role role) {
-        public static UserInfo from(Authentication auth) {
+    /** {@code username} is the local user name (the email address for everyone but the old bootstrap account); {@code firstName} may be null. */
+    public record UserInfo(String username, String firstName, Role role) {
+        public static UserInfo from(Authentication auth, String firstName) {
             boolean admin = auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
-            return new UserInfo(auth.getName(), admin ? Role.ADMIN : Role.USER);
+            return new UserInfo(auth.getName(), firstName, admin ? Role.ADMIN : Role.USER);
         }
     }
 

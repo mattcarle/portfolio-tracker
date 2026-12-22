@@ -4,6 +4,8 @@ import com.carle7.portfoliotracker.auth.api.Dtos.SessionStatus;
 import com.carle7.portfoliotracker.auth.api.Dtos.UserInfo;
 import com.carle7.portfoliotracker.config.AppProperties;
 import com.carle7.portfoliotracker.config.OidcConfig;
+import com.carle7.portfoliotracker.user.AppUser;
+import com.carle7.portfoliotracker.user.AppUserRepository;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
@@ -26,8 +28,10 @@ import java.io.IOException;
 public class AuthApiController {
 
     private final AppProperties props;
+    private final AppUserRepository users;
 
-    public AuthApiController(AppProperties props) {
+    public AuthApiController(AppProperties props, AppUserRepository users) {
+        this.users = users;
         this.props = props;
     }
 
@@ -36,7 +40,7 @@ public class AuthApiController {
     public SessionStatus status(Authentication authentication) {
         boolean loggedIn = authentication != null && authentication.isAuthenticated()
                 && !(authentication instanceof AnonymousAuthenticationToken);
-        return new SessionStatus(loggedIn ? UserInfo.from(authentication) : null);
+        return new SessionStatus(loggedIn ? UserInfo.from(authentication, users.findByUsername(authentication.getName()).map(AppUser::getFirstName).orElse(null)) : null);
     }
 
     /**

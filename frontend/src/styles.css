@@ -18,7 +18,7 @@ body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-u
                                  border:0; border-bottom:3px solid transparent; background:none; cursor:pointer; }
 .navbar a:hover, .navbar .nav-logout:hover, .navbar a:focus-visible, .navbar .nav-logout:focus-visible { color:var(--accent); }
 .navbar a.active { color:var(--accent); border-bottom-color:var(--accent); font-weight:600; }
-.navbar .nav-logout { margin-left:auto; }
+.navbar .nav-logout { margin-left:auto; display:flex; align-items:center; gap:8px; }
 .app-main { flex:1; padding:16px; display:flex; justify-content:center; align-items:flex-start; }
 .page { width:100%; max-width:1100px; }
 .page h1 { margin-bottom:16px; }
