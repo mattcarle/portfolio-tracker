@@ -15,6 +15,7 @@ export default function LoginPage() {
         ? <p className="error" role="alert">Sorry, we couldn't log you in. Please try again.</p>
         : <p>You have been logged out of Portfolio Tracker.</p>}
       <a className="btn" href={loginUrl}>{failed ? 'Try again' : 'Log in'}</a>
+      <p><a href="https://carle7.com/">Back to carle7.com</a></p>
     </Card>
   );
 }
