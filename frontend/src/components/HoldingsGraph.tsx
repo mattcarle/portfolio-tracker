@@ -1,17 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, LabelList, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
+  Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, LabelList, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
 import { api, type HoldingHistory } from '../api';
 import { localeDate } from '../dates';
 import { FormError } from './ui';
 
-type ChartType = 'value-vs-book' | 'net-gain' | 'by-holding' | 'allocation';
+type ChartType = 'value-vs-book' | 'net-gain' | 'by-holding' | 'performance' | 'allocation';
 
 const CHART_TYPES: [ChartType, string][] = [
   ['value-vs-book', 'Value vs. Cost'],
   ['net-gain', 'Profit & Loss'],
   ['by-holding', 'Value by Holding'],
+  ['performance', 'Performance by Holding'],
   ['allocation', 'Allocation by Holding'],
 ];
 
@@ -85,6 +86,30 @@ export default function HoldingsGraph({ portfolioId, from, to, includeCash, incl
     });
     return { keys, names, rows };
   }, [history]);
+
+  // each security's price as a percentage change from its first price in the period (the versus date, unless it was
+  // bought later); null where it was not held
+  const performance = useMemo(() => {
+    const base = new Map<string, number>();
+    const names = new Map<string, string>();
+    const rows = (history?.points ?? []).map((p) => {
+      const row: Record<string, number | string | null> = { date: p.date };
+      for (const i of p.items) {
+        if (i.securityId === null || i.price === null) continue;
+        const key = `s${i.securityId}`;
+        if (!base.has(key) && i.price > 0) {
+          base.set(key, i.price);
+          names.set(key, i.name);
+        }
+        const start = base.get(key);
+        if (start !== undefined) row[key] = (i.price / start - 1) * 100;
+      }
+      return row;
+    });
+    const keys = [...names.keys()].sort((a, b) => names.get(a)!.localeCompare(names.get(b)!));
+    return { keys, names, rows };
+  }, [history]);
+  const percent = (v: number, digits = 2) => `${v > 0 ? '+' : ''}${v.toFixed(digits)}%`;
 
   const gainRange = useMemo(() => {
     const gains = (history?.points ?? []).map((p) => p.gain);
@@ -182,6 +207,38 @@ export default function HoldingsGraph({ portfolioId, from, to, includeCash, incl
                 legendType="none" isAnimationActive={false}
                 onMouseEnter={() => setHovered(BOOK)} onMouseLeave={() => setHovered(null)} />
         </ComposedChart>
+      );
+    } else if (chartType === 'performance') {
+      // no legend, as for the values by holding: a line's name shows while the pointer is over it
+      chart = (
+        <LineChart data={performance.rows} margin={{ top: 8, right: 16, bottom: 0, left: 0 }}>
+          <CartesianGrid strokeDasharray="3 3" className="graph-grid" />
+          <XAxis dataKey="date" tickFormatter={shortDate} minTickGap={24} />
+          <YAxis tickFormatter={(v) => percent(Number(v), 0)} width={60} domain={['auto', 'auto']} />
+          <ReferenceLine y={0} stroke="currentColor" strokeOpacity={0.5} />
+          <Tooltip content={({ active, payload, label }) => {
+            const hit = hovered === null ? undefined : payload?.find((p) => p.dataKey === hovered);
+            if (!active || !hit) return null;
+            return (
+              <div className="graph-tooltip">
+                <strong>{performance.names.get(hovered!)}</strong>
+                <div>{labelDate(label)}</div>
+                <div>{percent(Number(hit.value))}</div>
+              </div>
+            );
+          }} />
+          {performance.keys.map((k, i) => (
+            <Line key={k} type="monotone" dataKey={k} name={performance.names.get(k)} stroke={PALETTE[i % PALETTE.length]}
+                  strokeWidth={hovered === k ? 3.5 : 1.75} strokeOpacity={hovered === null || hovered === k ? 1 : 0.25}
+                  dot={false} activeDot={false} isAnimationActive={false} />
+          ))}
+          {/* wide transparent lines to point at */}
+          {performance.keys.map((k) => (
+            <Line key={`hit-${k}`} type="monotone" dataKey={k} stroke="transparent" strokeWidth={12} dot={false}
+                  activeDot={false} legendType="none" isAnimationActive={false}
+                  onMouseEnter={() => setHovered(k)} onMouseLeave={() => setHovered(null)} />
+          ))}
+        </LineChart>
       );
     } else {
       const pct = (v: number) => `${((v / sliceTotal) * 100).toFixed(1)}%`;

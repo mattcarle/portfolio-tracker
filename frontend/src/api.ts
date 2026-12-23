@@ -491,7 +491,8 @@ export interface HoldingHistoryPoint {
   /** market value less book value, of the holdings that have both */
   gain: number;
   /** each security's market value (and cash, with a null securityId, if it was asked for), largest first */
-  items: { securityId: number | null; name: string; marketValue: number }[];
+  /** price: the closing price in the security's own currency (null for cash) */
+  items: { securityId: number | null; name: string; marketValue: number; price: number | null }[];
 }
 
 export interface HoldingHistory {

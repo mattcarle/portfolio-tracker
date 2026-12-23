@@ -103,6 +103,7 @@ public class HoldingHistoryService {
         BigDecimal gain = BigDecimal.ZERO;
         Map<Long, BigDecimal> bySecurity = new LinkedHashMap<>();
         Map<Long, String> names = new LinkedHashMap<>();
+        Map<Long, BigDecimal> prices = new LinkedHashMap<>();
         for (HoldingDto h : holdings.list(username, portfolioId, date)) {
             if (h.currency() == null || (include != null && !include.contains(h.portfolioId() + ":" + h.securityId()))) continue;
             Optional<FxRateService.Rate> rate = fx.rate(h.currency(), reference, date);
@@ -116,6 +117,7 @@ public class HoldingHistoryService {
                 market = market.add(v);
                 bySecurity.merge(h.securityId(), v, BigDecimal::add);
                 names.putIfAbsent(h.securityId(), h.securityName());
+                prices.putIfAbsent(h.securityId(), h.price());
             }
             if (h.bookValue() != null) book = book.add(h.bookValue().multiply(r));
             if (h.marketValue() != null && h.bookValue() != null) {
@@ -123,7 +125,7 @@ public class HoldingHistoryService {
             }
         }
         List<HoldingHistoryDto.Item> items = new ArrayList<>();
-        bySecurity.forEach((id, v) -> items.add(new HoldingHistoryDto.Item(id, names.get(id), round(v))));
+        bySecurity.forEach((id, v) -> items.add(new HoldingHistoryDto.Item(id, names.get(id), round(v), prices.get(id))));
         items.sort(Comparator.comparing(HoldingHistoryDto.Item::marketValue).reversed());
         if (includeCash) {
             // with a selection, the cash of the portfolios that have a selected holding
@@ -141,7 +143,7 @@ public class HoldingHistoryService {
             }
             market = market.add(cashTotal);
             book = book.add(cashTotal);
-            items.add(new HoldingHistoryDto.Item(null, "Cash", round(cashTotal)));
+            items.add(new HoldingHistoryDto.Item(null, "Cash", round(cashTotal), null));
         }
         return new HoldingHistoryDto.Point(date, round(market), round(book), round(gain), items);
     }

@@ -19,11 +19,12 @@ public record HoldingHistoryDto(String referenceCurrency, List<Point> points, Li
      * @param bookValue   their cost (plus the cash)
      * @param gain        market value less book value, of the holdings that have both
      * @param items       the market value of each security (added up over the portfolios holding it), largest first, and
-     *                    a "Cash" item (null securityId) if cash was asked for
+     *                    a "Cash" item (null securityId) if cash was asked for. An item's price is the security's
+     *                    closing price in its own currency, not converted (null for cash)
      */
     public record Point(LocalDate date, BigDecimal marketValue, BigDecimal bookValue, BigDecimal gain, List<Item> items) {
     }
 
-    public record Item(Long securityId, String name, BigDecimal marketValue) {
+    public record Item(Long securityId, String name, BigDecimal marketValue, BigDecimal price) {
     }
 }

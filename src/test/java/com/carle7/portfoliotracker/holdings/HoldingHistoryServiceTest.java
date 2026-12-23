@@ -62,6 +62,7 @@ class HoldingHistoryServiceTest extends DatabaseTestSupport {
         assertThat(h.points().get(0).marketValue()).isEqualByComparingTo("100.00");   // 50 + 100 * 0.5
         assertThat(h.points().get(1).marketValue()).isEqualByComparingTo("150.00");   // 50 + 200 * 0.5
         assertThat(h.points().get(1).items()).extracting(HoldingHistoryDto.Item::name).containsExactly("Acme", "Alpha");
+        assertThat(h.points().get(1).items().get(0).price()).isEqualByComparingTo("20");   // in USD, not converted
         assertThat(h.missingRates()).isEmpty();
     }
 
